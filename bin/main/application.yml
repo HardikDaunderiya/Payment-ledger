@@ -1,0 +1,111 @@
+server:
+  # 8080 is already taken locally by an unrelated Zookeeper admin server.
+  port: ${SERVER_PORT:8081}
+
+spring:
+  application:
+    name: payledger
+
+  datasource:
+    # Port matches the host port in docker-compose.yml.
+    url: ${DB_URL:jdbc:postgresql://localhost:5434/payledger}
+    username: ${DB_USER:payledger}
+    password: ${DB_PASSWORD:payledger}
+
+  jpa:
+    hibernate:
+      # Flyway owns the schema. Hibernate only validates that entities match it.
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  kafka:
+    # Host port matches docker-compose.yml.
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    # Keys and values are plain strings; events are JSON written/read with Jackson explicitly.
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        # Fail fast when Kafka is down; the outbox keeps the event and retries on the next poll.
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+    consumer:
+      group-id: settlement
+      auto-offset-reset: earliest
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, prometheus, circuitbreakers
+  endpoint:
+    health:
+      show-details: always
+  health:
+    circuitbreakers:
+      enabled: true
+
+resilience4j:
+  # Sized so a failing event first exhausts its retries into the dead-letter topic
+  # (3 Resilience4j attempts x 3 Kafka deliveries = 9 issuer calls) before the
+  # breaker has enough calls (10) to open. See DECISIONS.md.
+  circuitbreaker:
+    instances:
+      issuer:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        record-exceptions:
+          - com.hardik.payledger.settlement.IssuerUnavailableException
+  retry:
+    instances:
+      issuer:
+        max-attempts: 3
+        wait-duration: 100ms
+        retry-exceptions:
+          - com.hardik.payledger.settlement.IssuerUnavailableException
+
+payledger:
+  kafka:
+    transactions-topic: payledger.transactions
+    # Kafka-level redelivery of a failed settlement before it goes to <topic>.DLT.
+    settlement-retry-backoff-ms: 500
+    settlement-retries: 2
+  outbox:
+    poll-interval-ms: 500
+    batch-size: 100
+  issuer:
+    # Stub issuer behaviour; also changeable at runtime via PUT /api/v1/demo/issuer.
+    latency-ms: 50
+    failure-rate: 0.0
+
+springdoc:
+  # Only document the business API, not actuator or framework endpoints.
+  paths-to-match: /api/**
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+    # Never fall back to the bundled Petstore demo spec.
+    disable-swagger-default-url: true
+
+logging:
+  pattern:
+    # Every log line carries the payment and idempotency key it belongs to, when known.
+    level: "%5p [txn=%X{transactionId:-} key=%X{idempotencyKey:-}]"
+  level:
+    com.hardik.payledger: DEBUG
