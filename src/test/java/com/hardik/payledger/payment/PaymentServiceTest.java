@@ -7,8 +7,10 @@ import com.hardik.payledger.common.ErrorCode;
 import com.hardik.payledger.common.PayLedgerException;
 import com.hardik.payledger.ledger.LedgerEntryRepository;
 import com.hardik.payledger.ledger.LedgerService;
+import com.hardik.payledger.outbox.OutboxService;
 import com.hardik.payledger.payment.dto.AuthorizeRequest;
 import com.hardik.payledger.payment.dto.PaymentResponse;
+import com.hardik.payledger.transaction.TransactionEvent;
 import com.hardik.payledger.transaction.TransactionRecord;
 import com.hardik.payledger.transaction.TransactionRepository;
 import com.hardik.payledger.transaction.TransactionStatus;
@@ -16,6 +18,8 @@ import com.hardik.payledger.transaction.TransactionType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.mockito.ArgumentCaptor;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -25,6 +29,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -38,6 +45,8 @@ class PaymentServiceTest {
     private final Map<UUID, TransactionRecord> transactions = new HashMap<>();
 
     private PaymentService service;
+    private final OutboxService outbox = mock(OutboxService.class);
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
     private Account clearing;
     private Account userAvailable;
@@ -69,7 +78,8 @@ class PaymentServiceTest {
                 .toList());
 
         LedgerService ledger = new LedgerService(accountRepository, ledgerEntryRepository, transactionRepository);
-        service = new PaymentService(accountRepository, transactionRepository, ledger);
+        service = new PaymentService(accountRepository, transactionRepository, ledger, outbox,
+                new PaymentMetrics(meters), "payledger.transactions");
 
         clearing = add(Account.create(null, AccountKind.EXTERNAL_CLEARING, "INR"));
         userAvailable = add(Account.create("user-1", AccountKind.USER_AVAILABLE, "INR"));
@@ -261,6 +271,58 @@ class PaymentServiceTest {
         transactions.put(fund.getId(), fund);
 
         assertErrorCode(() -> service.refund(fund.getId(), null, "k"), ErrorCode.INVALID_STATE);
+    }
+
+    // --- settlement event + metrics ---
+
+    @Test
+    void captureWritesOneSettlementEventForThePaymentToTheOutbox() {
+        UUID id = authorize(3_000).transactionId();
+
+        service.capture(id, 2_000L, "k2");
+
+        ArgumentCaptor<Object> payload = ArgumentCaptor.forClass(Object.class);
+        verify(outbox).enqueue(eq("payledger.transactions"), eq(id), any(), eq("CAPTURE"), payload.capture());
+        TransactionEvent event = (TransactionEvent) payload.getValue();
+        assertThat(event.transactionId()).isEqualTo(id);
+        assertThat(event.type()).isEqualTo(TransactionType.CAPTURE);
+        assertThat(event.status()).isEqualTo(TransactionStatus.CAPTURED);
+        assertThat(event.amountMinor()).isEqualTo(2_000);
+        assertThat(event.currency()).isEqualTo("INR");
+        assertThat(event.eventId()).isNotNull();
+    }
+
+    @Test
+    void authorizeReverseAndRefundDoNotWriteEvents() {
+        UUID reversed = authorize(1_000).transactionId();
+        service.reverse(reversed, "k2");
+
+        verify(outbox, never()).enqueue(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void eachSuccessfulOperationIsCountedOnceByStatus() {
+        UUID id = authorize(3_000).transactionId();
+        service.capture(id, null, "k2");
+        service.refund(id, null, "k3");
+        service.reverse(authorize(1_000).transactionId(), "k4");
+
+        assertThat(count("authorized")).isEqualTo(2);
+        assertThat(count("captured")).isEqualTo(1);
+        assertThat(count("refunded")).isEqualTo(1);
+        assertThat(count("reversed")).isEqualTo(1);
+    }
+
+    @Test
+    void aFailedOperationIsNotCounted() {
+        assertErrorCode(() -> authorize(10_001), ErrorCode.INSUFFICIENT_FUNDS);
+
+        assertThat(count("authorized")).isZero();
+    }
+
+    private double count(String status) {
+        var counter = meters.find("payledger.payments").tag("status", status).counter();
+        return counter == null ? 0 : counter.count();
     }
 
     // --- helpers ---

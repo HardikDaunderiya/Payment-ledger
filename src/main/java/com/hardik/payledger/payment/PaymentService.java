@@ -8,12 +8,16 @@ import com.hardik.payledger.common.Money;
 import com.hardik.payledger.common.PayLedgerException;
 import com.hardik.payledger.ledger.LedgerService;
 import com.hardik.payledger.ledger.Leg;
+import com.hardik.payledger.outbox.OutboxService;
 import com.hardik.payledger.payment.dto.AuthorizeRequest;
 import com.hardik.payledger.payment.dto.PaymentResponse;
+import com.hardik.payledger.transaction.TransactionEvent;
 import com.hardik.payledger.transaction.TransactionRecord;
 import com.hardik.payledger.transaction.TransactionRepository;
 import com.hardik.payledger.transaction.TransactionStatus;
 import com.hardik.payledger.transaction.TransactionType;
+import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,11 +43,22 @@ public class PaymentService {
     private final AccountRepository accounts;
     private final TransactionRepository transactions;
     private final LedgerService ledger;
+    private final OutboxService outbox;
+    private final PaymentMetrics metrics;
+    private final String transactionsTopic;
 
-    public PaymentService(AccountRepository accounts, TransactionRepository transactions, LedgerService ledger) {
+    public PaymentService(AccountRepository accounts,
+                          TransactionRepository transactions,
+                          LedgerService ledger,
+                          OutboxService outbox,
+                          PaymentMetrics metrics,
+                          @Value("${payledger.kafka.transactions-topic}") String transactionsTopic) {
         this.accounts = accounts;
         this.transactions = transactions;
         this.ledger = ledger;
+        this.outbox = outbox;
+        this.metrics = metrics;
+        this.transactionsTopic = transactionsTopic;
     }
 
     /** Places a hold: DEBIT the user's available, CREDIT their held. */
@@ -62,6 +77,8 @@ public class PaymentService {
                 TransactionRecord.create(TransactionType.AUTHORIZE, TransactionStatus.AUTHORIZED,
                         payer.getId(), payee.getId(), amount, request.currency(), null, idempotencyKey),
                 List.of(Leg.debit(payer.getId(), amount), Leg.credit(held.getId(), amount)));
+        MDC.put("transactionId", payment.getId().toString()); // cleared by RequestLoggingContext
+        metrics.countAfterCommit(TransactionStatus.AUTHORIZED);
         return PaymentResponse.of(payment, 0, 0);
     }
 
@@ -93,6 +110,11 @@ public class PaymentService {
             postChild(payment, TransactionType.REVERSE, TransactionStatus.REVERSED,
                     held.getId(), payment.getPayerAccountId(), remainder, idempotencyKey);
         }
+
+        // Same transaction as the capture: the event exists if and only if the capture committed.
+        TransactionEvent event = TransactionEvent.captured(payment, capture);
+        outbox.enqueue(transactionsTopic, payment.getId(), event.eventId(), TransactionType.CAPTURE.name(), event);
+        metrics.countAfterCommit(TransactionStatus.CAPTURED);
         return view(payment);
     }
 
@@ -105,6 +127,7 @@ public class PaymentService {
         Account held = heldAccountOf(account(payment.getPayerAccountId()));
         postChild(payment, TransactionType.REVERSE, TransactionStatus.REVERSED,
                 held.getId(), payment.getPayerAccountId(), payment.getAmountMinor(), idempotencyKey);
+        metrics.countAfterCommit(TransactionStatus.REVERSED);
         return view(payment);
     }
 
@@ -128,6 +151,7 @@ public class PaymentService {
 
         postChild(payment, TransactionType.REFUND, TransactionStatus.REFUNDED,
                 payment.getPayeeAccountId(), payment.getPayerAccountId(), refund, idempotencyKey);
+        metrics.countAfterCommit(TransactionStatus.REFUNDED);
         return view(payment);
     }
 

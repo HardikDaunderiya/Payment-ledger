@@ -1,0 +1,103 @@
+# PayLedger — Decision Log
+
+Every design choice made while building PayLedger, so they can be reviewed in one place.
+Newest work first within each section. Status legend:
+
+- **Open**: needs your call. Each has a recommendation.
+- **Made**: decided and built; listed so you can veto it.
+- **Inherited**: already in the code before this log started.
+
+Last updated: 2026-11-28 (Day 3 done).
+
+---
+
+## 1. Open: needs your call
+
+| # | Question | Options | Recommendation |
+|---|----------|---------|----------------|
+| O1 | **Nothing re-settles `PENDING_SETTLEMENT` payments.** When the breaker is open, payments are parked there and stay there forever. | (a) Scheduled sweeper re-enqueues an outbox event for pending payments every N seconds. (b) Manual "retry settlement" endpoint. (c) Leave it; it's a demo. | **(a)**. About 40 lines, reuses the outbox, and completes the PRD's "safe to reprocess later" story. Needs a backoff so a long outage doesn't spam. |
+| O2 | **Demo endpoints are always on.** `/api/v1/demo/issuer` (change failure rate, reset breaker) has no auth and runs in every environment. | (a) Only enable under a `demo` Spring profile. (b) Keep as is. | **(a)** before any deploy. Fine locally. |
+| O3 | **Idempotency keys never expire.** The `idempotency_keys` table grows forever. | (a) Delete DONE keys older than 24h on a schedule (Stripe's window). (b) Keep forever. | **(a)**, alongside the Stretch Redis work. |
+| O4 | **A key can get stuck `IN_PROGRESS`** if the app crashes between claiming a key and finishing the request. Every retry then gets 409 `IDEMPOTENCY_IN_PROGRESS`. | (a) Redis in-flight lock with TTL (PRD Stretch). (b) Treat IN_PROGRESS rows older than ~60s as abandoned and let the next request take over. | **(b)** is ~15 lines and closes the gap without Redis; **(a)** if you do the Stretch tier anyway. |
+| O5 | **Partial refunds are single-shot.** One refund per payment; a partial refund still moves the payment to `REFUNDED`, so the rest can never be refunded. | (a) Allow several refunds up to the captured total, add `PARTIALLY_REFUNDED` (needs a migration). (b) Keep. | Keep for now (PRD doesn't ask for it). Do (a) if the frontend needs it. |
+| O6 | **Settlement moves no money.** It only changes the payment's status to `SETTLED`. | (a) Add a `MERCHANT_SETTLED`/payout account and post DEBIT merchant, CREDIT payout on settlement. (b) Keep status-only (PRD wording). | Keep for the PRD scope; (a) makes a good interview extension. |
+| O7 | **First fund in a currency can create two clearing accounts** if two funds race (no unique constraint on `EXTERNAL_CLEARING` per currency). Books still balance. | (a) Partial unique index on `(kind, currency) WHERE kind='EXTERNAL_CLEARING'` + seed it in a migration. (b) Ignore. | **(a)**, small migration. |
+| O8 | **Refund racing settlement.** If a refund commits while the issuer call is in flight, the issuer has settled money that was refunded. We keep the payment `REFUNDED` and log a warning. | (a) Reconciliation job / reversal call to the issuer. (b) Block refunds while a settlement is in flight. (c) Accept for the demo. | (c) for now; mention it as a known limit. |
+| O9 | **Git.** The project isn't a git repository yet. | — | `git init` + first commit before Day 4 (CI needs it). |
+
+---
+
+## 2. Day 3: event-driven settlement, resilience, metrics
+
+| # | Decision | Why | Alternatives considered |
+|---|----------|-----|------------------------|
+| D3.1 | **Transactional outbox** for the capture event (`outbox_events`, V3). The capture and its event commit in one DB transaction; `OutboxRelay` polls every 500 ms and publishes. | Direct publish either loses the event (publish after commit, crash in between) or sends an event for a capture that rolled back (publish before commit). Verified: with Kafka stopped, capture still succeeded (0.05s); during a 25s outage the event waited in the outbox and the payment settled once Kafka returned. | Publish in `@TransactionalEventListener(AFTER_COMMIT)`: simpler, but loses events on crash. |
+| D3.2 | Outbox publishes **in id order and stops at the first failed send**; rows locked with `FOR UPDATE SKIP LOCKED`; published rows kept with `published_at`. | Keeps each payment's events in order; several app instances can relay safely. Rows kept for audit (no cleanup job yet). | Delete after publish; publish all and skip failures (breaks ordering). |
+| D3.3 | Delivery is **at-least-once**; the consumer is idempotent (skips payments already `SETTLED`/`REFUNDED`) and the issuer contract says settle must be idempotent per payment. | Exactly-once across DB + Kafka needs Kafka transactions plus a DB/Kafka 2PC story; not worth it here. | Kafka transactions / exactly-once semantics. |
+| D3.4 | **Events are plain JSON strings** (String serializer both ways), written and read with Jackson by our code. | Avoids JsonSerializer type headers and trusted-package setup; dead-lettered messages keep the exact original bytes; a bad payload is just a parse error we classify ourselves. | Spring Kafka `JsonSerializer`/`JsonDeserializer` + `ErrorHandlingDeserializer`. |
+| D3.5 | Event = PRD fields **plus `eventId`**. `transactionId` is the **payment id** (AUTHORIZE txn); `amountMinor` is the **captured** amount; Kafka key = payment id. Only CAPTURE events are published. | Settlement acts on the payment; key = payment id keeps a payment's events on one partition. | Key by capture-child id; publish refund/reverse events too (no consumer for them yet). |
+| D3.6 | Settlement updates the **payment's status**: `CAPTURED → SETTLED`, or `CAPTURED → PENDING_SETTLEMENT` while the breaker is open; `PENDING_SETTLEMENT → SETTLED` on a later success. | Matches the PRD; the state machine already allowed these moves. | Status on the CAPTURE child transaction. |
+| D3.7 | The **issuer call runs outside any DB transaction**; status is written afterwards in a short transaction via `OptimisticRetry`. | A slow issuer must not hold a DB connection or row lock. | One transaction around everything (simpler, but locks during the remote call). |
+| D3.8 | **Resilience4j set up in code** (`Retry(CircuitBreaker(issuer))` decorators in `IssuerGateway`), configured from `application.yml`, **not `@CircuitBreaker`/`@Retry` annotations**. | Unit tests exercise the real breaker and retry without Spring AOP; wrapping order is explicit; no `spring-boot-starter-aop`. Same library, same config, same actuator/metrics. | Annotations (what the PRD wording says). Easy to switch if you prefer the annotation look for the resume. |
+| D3.9 | Resilience wraps a separate **`IssuerGateway`**, not the stub. Fallback only for **breaker open** (`CallNotPermittedException` → `DEFERRED` → `PENDING_SETTLEMENT`). Other failures are rethrown. | If the fallback caught everything, nothing would ever reach the dead-letter topic. This split gives both behaviours the PRD wants. | Fallback on every failure (no DLT); resilience annotations on the stub itself. |
+| D3.10 | **Layered retries:** Resilience4j 3 attempts (100 ms apart) × Kafka 3 deliveries (500 ms apart) = **9 issuer calls before the DLT**. | In-process retries handle blips cheaply; Kafka redelivery handles longer ones. Verified: exactly 3 delivery attempts logged, then dead-lettered. | Only one layer of retries. |
+| D3.11 | **Breaker:** count window 20, **minimum 10 calls**, opens at 50% failures, stays open 30s, 3 trial calls when half-open. | Minimum 10 > the 9 calls one failing event makes, so from a fresh breaker the first failing event reaches the DLT and the next one opens the breaker. That's the PRD demo order. | Smaller window (breaker opens before anything is dead-lettered). |
+| D3.12 | ⚠ **Consequence of D3.10–11:** whether a failing event is dead-lettered or parked as PENDING depends on the breaker's recent history. In a long outage most events become PENDING, not DLT. | Expected circuit-breaker behaviour, but worth knowing; it's why O1 matters. The demo uses `POST /api/v1/demo/issuer/breaker/reset` to start from a known state. | — |
+| D3.13 | **Blocking retries** (`DefaultErrorHandler` + `FixedBackOff`): a failing record holds up its partition for ~1s while it retries. | Simple, ordered, enough at demo volume. | Non-blocking `@RetryableTopic` (retry topics); better throughput, more topics and moving parts. |
+| D3.14 | **Not retried, straight to DLT:** `MalformedEventException` (unparseable / missing fields) and `PayLedgerException` (e.g. unknown payment). | Retrying can't fix them. Verified: a garbage message failed once and was dead-lettered in the same millisecond. | Retry everything. |
+| D3.15 | DLT name `payledger.transactions.DLT` (Spring's default suffix, matches the PRD). Both topics have **3 partitions**, created by the app. | DLT records go to the same partition number as the source, so the DLT needs at least as many. | — |
+| D3.16 | Every failed delivery attempt and every dead-letter is **logged with its root cause and payment id**. | Spring Kafka logs neither by default; the first version logged only "listener threw exception". | — |
+| D3.17 | **Stub issuer** latency/failure rate from config, **changeable at runtime** via `PUT /api/v1/demo/issuer`; breaker resettable via `POST /api/v1/demo/issuer/breaker/reset`. | Makes PRD demo step 7 ("flip the issuer to always fail") possible without restarts, and repeatable. See O2. | Env vars + restart. |
+| D3.18 | **Metrics are dimensional:** `payledger_payments_total{status}`, `payledger_settlement_total{result=settled\|deferred\|skipped\|failed\|dlq}`, timer `payledger_issuer_settle_seconds{outcome}`, plus Resilience4j's own breaker metrics. Payment counters are incremented **after commit**. | One metric per concept with tags is the Prometheus/Grafana norm; after-commit means retried attempts and idempotent replays never inflate counts. | PRD's literal names (`payments.authorized`, `settlement.success`, …) as separate metrics. |
+| D3.19 | **Logs carry `txn=` and `key=`** (payment id, Idempotency-Key) via MDC: set by a request interceptor, by authorize once the payment exists, and by the Kafka listener. | PRD requirement; lets you grep one payment's whole story. | Structured JSON logging (not needed yet). |
+| D3.20 | Kafka is **`apache/kafka:3.8.1`** (pinned, KRaft, no ZooKeeper) on host port **9094**. No Prometheus/Grafana/Redis containers yet. | 9092/9093 are taken by a Kafka already on your machine. Prometheus/Grafana/Redis are Stretch. | `confluentinc/cp-kafka:latest` (already local, but unpinned). |
+| D3.21 | Producer: `acks=all`, idempotence on, `max.block.ms=5000`, `delivery.timeout.ms=10000`. Consumer: group `settlement`, `auto-offset-reset=earliest`, one consumer thread for 3 partitions. | Fail fast when Kafka is down (the outbox retries); no event skipped on first start. | Defaults (60s blocking when Kafka is down). |
+| D3.22 | **Kafka integration tests deferred to Day 4** (Testcontainers, per the PRD). Day 3 is covered by unit tests plus end-to-end runs against the compose stack. | Keeps Day 3's suite fast and Docker-free. | Embedded Kafka tests now. |
+
+---
+
+## 3. Day 2: payments, idempotency, concurrency
+
+| # | Decision | Why | Alternatives considered |
+|---|----------|-----|------------------------|
+| D2.1 | A **payment is its AUTHORIZE transaction**; its status is the payment status. Capture/refund/reverse are **child transactions** (`parent_transaction_id`). On children, payer/payee = account **debited/credited**. | One id for the client to hold; each child's amount matches its ledger legs. | One row updated through the lifecycle (loses history). |
+| D2.2 | **Partial capture releases the remainder** back to available, posted as a separate REVERSE child. | Leaving the remainder in `held` would strand money. | Reject partial capture; one 3-leg posting. |
+| D2.3 | **Refund allowed after capture, including after settlement** (`CAPTURED`, `SETTLED`, `PENDING_SETTLEMENT`). Reverse only before capture. | Matches card semantics: void before capture, refund after. | Block refunds until settled. |
+| D2.4 | **Optimistic locking on transactions too** (`version` column, V2), not just accounts. | Concurrent capture vs reverse on the same payment can't both commit; the loser re-reads and gets `INVALID_STATE`. | Pessimistic `SELECT … FOR UPDATE` on the payment. |
+| D2.5 | **`OptimisticRetry`**: hand-written, each attempt in a fresh transaction, **5 attempts**, linear backoff 20 ms + jitter; then 409 `CONCURRENT_MODIFICATION`. It must own the transaction, so payment methods are `@Transactional(MANDATORY)`. | PRD said "e.g. 3"; with 30 parallel requests on one account, 3 wasn't enough for "exactly the affordable subset succeeds". Verified: 30 parallel ₹10 authorizations on ₹100 → exactly 10 succeed, 52 conflicts retried, 0 give-ups. | spring-retry `@Retryable` (extra dependency, retry boundary less explicit). |
+| D2.6 | `fund` also goes through `OptimisticRetry`. | Every fund touches the shared clearing account, so concurrent funds collide there. | — |
+| D2.7 | **Idempotency stored in Postgres.** Claim with `INSERT … ON CONFLICT DO NOTHING` (own transaction); the **ledger posting and the DONE record commit in the same transaction**. | Atomic: money moves and the stored response exist together, or neither does. Verified: 10 parallel requests with one key → exactly 1 transaction. | Redis lock (Stretch); store response after commit (gap on crash). |
+| D2.8 | Fingerprint = SHA-256 of **operation name + JSON of (path id, body)**. | Same key reused on another endpoint or payment is a conflict, not a replay. | Hash of the raw body only. |
+| D2.9 | **Business errors are stored and replayed** (e.g. `INSUFFICIENT_FUNDS` stays the answer for that key). **Retryable errors free the key** (`CONCURRENT_MODIFICATION`, any 5xx, unexpected exceptions). | Stripe's model: a key's answer never changes; transient failures can be retried with the same key. | Store only successes. |
+| D2.10 | Duplicate request while the first is still running → 409 **`IDEMPOTENCY_IN_PROGRESS`** (new code). Replays carry header **`Idempotent-Replayed: true`** (not on replayed errors). | Client can tell "retry shortly" from "you reused a key". | Block until the first finishes. |
+| D2.11 | Idempotency on the **four payment endpoints only**; `fund` (test helper) has none. | PRD Day 2 lists four endpoints. | Require it on fund too. |
+| D2.12 | Keys up to **128 chars**; blank → 400. | Column is `VARCHAR(128)`. | — |
+| D2.13 | **Error handling** extends Spring's `ResponseEntityExceptionHandler`. New codes: `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`, `CONCURRENT_MODIFICATION`, `IDEMPOTENCY_IN_PROGRESS`. Version conflicts that escape a retry → 409, not 500. | The old catch-all turned unknown URLs, malformed JSON, bad UUIDs and wrong methods into 500s. | Handle each Spring exception by hand. |
+| D2.14 | **Swagger** via springdoc 2.6.0 (matches Boot 3.3), only `/api/**`, groups Payments / Accounts / Transactions / Demo controls, Petstore fallback disabled. | You asked for Swagger; groups/titles because "account-controller" with no titles hid the create-account API. | — |
+| D2.15 | **Ports:** Postgres host **5434** (5432 local Postgres, 5433 another project's container), app **8081** (8080 taken). Overridable via `PAYLEDGER_DB_PORT` / `DB_URL`. | Avoids clashes on this machine. | — |
+
+---
+
+## 4. Day 1 (inherited)
+
+| # | Decision | Note |
+|---|----------|------|
+| D1.1 | Timestamps are **`BIGINT` epoch seconds**, not `TIMESTAMPTZ`. | One-second resolution; ordering within a second is arbitrary (the outbox uses its own sequence for that reason). |
+| D1.2 | Entity named **`TransactionRecord`** (table `transactions`). | Avoids clashing with Spring's `@Transactional` imports. |
+| D1.3 | Creating `USER_AVAILABLE` or `USER_HELD` creates the **pair**. | A user can't exist half-split. |
+| D1.4 | `EXTERNAL_CLEARING` is the only account allowed to go negative; auto-created per currency on the first fund. | See O7 for the race. |
+| D1.5 | `LedgerService.post` merges legs per account before applying them. | Prevents a second load of the same account from overwriting the first delta. |
+
+---
+
+## 5. How it was verified (Day 3)
+
+- **Unit tests:** 120, all passing (`./gradlew test`). New in Day 3: outbox relay, issuer stub, issuer gateway (real Resilience4j breaker/retry), settlement service, listener, logging context, demo controls, payment events and metrics.
+- **End-to-end against the compose stack** (scripts kept outside the repo):
+  - capture → outbox → Kafka → issuer → `SETTLED`; outbox row marked published; log lines carry `txn=`.
+  - issuer at 100% failure → 3 delivery attempts → dead-letter topic with the original event and `IssuerUnavailableException` header; payment stays `CAPTURED`; breaker still CLOSED after 9 calls.
+  - next payment → breaker OPEN → `PENDING_SETTLEMENT`; further payments deferred **without calling the issuer**; `/actuator/circuitbreakers` and Prometheus show OPEN.
+  - malformed message → 1 attempt → dead-letter topic.
+  - Kafka stopped → capture still succeeds (0.05s in the short-outage run).
+  - Kafka stopped 25s (longer than the 10s producer timeout) → event waits unpublished, relay logs and retries, payment settles after Kafka returns.
+  - ledger invariants hold across the whole database (every transaction sums to zero; all balances sum to zero).
