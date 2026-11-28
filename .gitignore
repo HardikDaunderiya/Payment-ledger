@@ -10,6 +10,8 @@ build/
 
 ### VS Code ###
 .vscode/
+# Compiled output of the VS Code / Eclipse Java language server
+bin/
 
 ### Eclipse ###
 .classpath
