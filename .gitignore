@@ -1,0 +1,23 @@
+build/
+.gradle/
+!gradle/wrapper/gradle-wrapper.jar
+
+### IntelliJ ###
+.idea/
+*.iml
+*.iws
+*.ipr
+
+### VS Code ###
+.vscode/
+
+### Eclipse ###
+.classpath
+.project
+.settings/
+
+### OS ###
+.DS_Store
+
+### Logs ###
+*.log
