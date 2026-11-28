@@ -44,5 +44,23 @@ services:
       timeout: 10s
       retries: 20
 
+  app:
+    # Opt-in: `docker compose --profile app up --build` runs the API in a container too.
+    # Plain `docker compose up` starts only Postgres and Kafka, for running the app from Gradle/IDE.
+    profiles: ["app"]
+    build: .
+    image: payledger:local
+    container_name: payledger-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/payledger
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    ports:
+      - "${PAYLEDGER_APP_PORT:-8081}:8081"
+
 volumes:
   payledger-pgdata:

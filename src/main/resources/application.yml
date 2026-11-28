@@ -68,6 +68,10 @@ resilience4j:
         wait-duration-in-open-state: 30s
         permitted-number-of-calls-in-half-open-state: 3
         automatic-transition-from-open-to-half-open-enabled: true
+        # Show the breaker in /actuator/health, but an open breaker (issuer down) must not
+        # mark the app itself DOWN and get it restarted.
+        register-health-indicator: true
+        allow-health-indicator-to-fail: false
         record-exceptions:
           - com.hardik.payledger.settlement.IssuerUnavailableException
   retry:

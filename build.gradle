@@ -17,6 +17,10 @@ repositories {
     mavenCentral()
 }
 
+// Boot 3.3 pins Testcontainers 1.19.x, which has no container for the official
+// apache/kafka image (used in docker-compose) and speaks an older Docker API.
+ext['testcontainers.version'] = '1.21.4'
+
 dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
@@ -38,8 +42,34 @@ dependencies {
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.assertj:assertj-core'
+
+    // Integration tests: real Postgres and Kafka in Docker, async assertions.
+    testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+    testImplementation 'org.testcontainers:junit-jupiter'
+    testImplementation 'org.testcontainers:postgresql'
+    testImplementation 'org.testcontainers:kafka'
+    testImplementation 'org.awaitility:awaitility'
 }
 
+// `test`: fast unit tests, no Docker needed.
 tasks.named('test') {
-    useJUnitPlatform()
+    useJUnitPlatform {
+        excludeTags 'integration'
+    }
+}
+
+// `integrationTest`: Postgres + Kafka in Testcontainers (needs Docker). Part of `check`/`build`.
+tasks.register('integrationTest', Test) {
+    description = 'Runs integration tests against real Postgres and Kafka in Testcontainers.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'integration'
+    }
+    shouldRunAfter tasks.named('test')
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('integrationTest')
 }
