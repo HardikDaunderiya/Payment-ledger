@@ -374,6 +374,7 @@
 /* ---------- payment detail ---------- */
 .detail__head {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* the loading placeholders can't widen the page on a phone */
   gap: var(--s2);
 }
 .detail__title {

@@ -41,7 +41,7 @@ export function PaymentDetail() {
       <header className="detail__head">
         <div className="detail__title">
           <h1>Payment</h1>
-          {payment ? <IdText value={payment.transactionId} label="Copy payment id" full /> : <Skeleton width={300} height={20} />}
+          {payment ? <IdText value={payment.transactionId} label="Copy payment id" full /> : <Skeleton width="min(300px, 100%)" height={20} />}
         </div>
         <div className="detail__money">
           {payment ? <Money paise={payment.amountMinor} size="large" /> : <Skeleton width={200} height={56} />}
@@ -53,7 +53,7 @@ export function PaymentDetail() {
               {userName} pays {merchantName}, authorized {formatDate(payment.createdAt)}
             </>
           ) : (
-            <Skeleton width={360} height={18} />
+            <Skeleton width="min(360px, 100%)" height={18} />
           )}
         </p>
         <dl className="pairs pairs--inline">

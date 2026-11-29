@@ -281,13 +281,24 @@ export function MoneyInput({
   invalid,
   ...rest
 }: InputHTMLAttributes<HTMLInputElement> & { id: string; invalid?: boolean }) {
+  const input = useRef<HTMLInputElement>(null)
   return (
-    <div className="money-input">
+    // A press anywhere in the 40 px box (the ₹ too) focuses the input; the field keeps its one <label>.
+    <div
+      className="money-input"
+      onMouseDown={(event) => {
+        if (event.target !== input.current) {
+          event.preventDefault()
+          input.current?.focus()
+        }
+      }}
+    >
       <span className="money-input__symbol" aria-hidden="true">
         ₹
       </span>
       <input
         {...rest}
+        ref={input}
         id={id}
         className="input"
         inputMode="decimal"
