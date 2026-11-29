@@ -39,6 +39,14 @@ public class AccountController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
+    @Operation(summary = "List accounts",
+            description = "Newest first. Users appear once, with available and held balances; merchants and the "
+                    + "EXTERNAL_CLEARING account appear as single accounts.")
+    @GetMapping
+    public List<AccountResponse> listAccounts() {
+        return accountService.listAccounts();
+    }
+
     @Operation(summary = "Add test funds to a user",
             description = "Test/demo helper. Moves money from EXTERNAL_CLEARING into a USER_AVAILABLE account.")
     @PostMapping("/{id}/fund")

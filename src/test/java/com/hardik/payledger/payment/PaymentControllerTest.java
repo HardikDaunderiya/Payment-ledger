@@ -32,6 +32,9 @@ class PaymentControllerTest {
     @MockBean
     private IdempotencyService idempotencyService;
 
+    @MockBean
+    private PaymentQueryService paymentQueryService;
+
     @Test
     void authorizeWithoutIdempotencyKeyIsRejectedBeforeAnythingRuns() throws Exception {
         mvc.perform(post("/api/v1/payments/authorize").contentType(MediaType.APPLICATION_JSON).content(AUTHORIZE_BODY))
