@@ -1,0 +1,11 @@
+# Only the Gradle build files and src/ are needed to build the image.
+.git/
+.gradle/
+.idea/
+.vscode/
+.github/
+bin/
+build/
+scripts/
+*.md
+docker-compose.yml
