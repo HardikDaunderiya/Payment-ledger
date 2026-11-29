@@ -31,7 +31,7 @@ Last updated: 2026-11-29 (free-tier deploy prepared: Vercel, Render native image
 | O15 | **The lab detects a dead-letter by a counter, not per payment.** "Test capture" compares `payledger_settlement_total{result="dlq"}` before and after; another failing settlement at the same moment could be misattributed. | (a) Endpoint exposing a payment's settlement attempts. (b) Keep (fine for a single-user demo). | (b) for now. |
 | O12 | **Image is 627 MB** (Ubuntu-based Temurin JRE). | (a) `eclipse-temurin:21-jre-alpine` or distroless (~200 MB). (b) jlink a custom runtime. (c) Keep. | (c) for now; (a) is a one-line change if size matters. The hosted deploy uses the native image instead. |
 | O16 | **The public API has no rate limit.** Anyone can script writes, and Neon's free storage cap means a loop could fill the database, after which every write fails. | (a) Per-IP limit on POSTs (in-memory token bucket, ~60/min). (b) Nightly reset of demo data. (c) Wait until it happens. | **(c)** for a portfolio demo, with (a) ready if it does: about 40 lines. |
-| O17 | **The TLS paths to Neon and Aiven are untested until the accounts exist.** CI's native smoke test uses plain-text Postgres and Kafka. Native hints are registered for both TLS factories (`LibPQFactory`, `DefaultSslEngineFactory`). | (a) Treat the first Render deploy as the test and read its log. (b) Add TLS listeners to the CI smoke test. | **(a)**; (b) only if the first deploy shows a gap. |
+| ~~O17~~ | ~~TLS to Neon and Aiven untested.~~ **Resolved (2026-11-30):** `scripts/demo.sh` passed against the live Render service in 12 s, with Postgres on Neon (`sslmode=require`) and Kafka on Aiven (client certificate): settlement, dead-letter and breaker all worked. | — | — |
 
 ---
 

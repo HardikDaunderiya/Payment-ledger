@@ -21,6 +21,8 @@ native image started in 30 seconds using 116 MB. The native binary is
 compiled ahead of time in CI (`Dockerfile.native`), and CI runs `scripts/demo.sh` against it
 before publishing.
 
+The live API is `https://payledger-api-jazp.onrender.com` (Swagger UI at `/swagger-ui.html`).
+
 ## What a visitor sees
 
 Render puts the API to sleep after 15 minutes without traffic and wakes it on the next request,
