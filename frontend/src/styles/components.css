@@ -20,11 +20,11 @@
 
 .btn--primary {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 .btn--primary:hover {
   background: var(--accent-press);
-  color: #fff;
+  color: var(--on-accent);
 }
 .btn--primary:active {
   background: var(--accent-active);
@@ -32,7 +32,7 @@
 .btn--primary:focus-visible,
 .btn--danger:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--ink);
+  box-shadow: 0 0 0 2px var(--on-accent), 0 0 0 4px var(--ink);
 }
 
 .btn--secondary {
@@ -60,13 +60,16 @@
 
 .btn--danger {
   background: var(--failed);
-  color: #fff;
+  color: var(--on-accent);
 }
 .btn--danger:hover {
   background: var(--failed-hover);
-  color: #fff;
+  color: var(--on-accent);
 }
 
+.btn--amount {
+  min-width: 220px; /* the label carries the amount; its width must not change as you type */
+}
 .btn--large {
   min-height: 48px;
   padding: 0 var(--s3);
@@ -105,6 +108,7 @@
 }
 
 .icon-btn {
+  flex: none;
   display: inline-grid;
   place-items: center;
   width: var(--target);
@@ -234,6 +238,9 @@
   line-height: 20px;
   color: var(--ink-muted);
 }
+.sheet .field__message {
+  min-height: 40px; /* two lines reserved: an error that wraps must not push the form down (B3) */
+}
 .field.has-error .field__message {
   color: var(--failed);
   font-weight: 600;
@@ -326,7 +333,7 @@
 }
 .segmented label:has(input:checked) {
   background: var(--ink);
-  color: #fff;
+  color: var(--on-accent);
 }
 .segmented label:has(input:focus-visible) {
   outline: 2px solid var(--accent);
@@ -365,7 +372,7 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--on-accent);
   transition: transform 120ms var(--ease-out);
 }
 .switch[aria-checked='true'] .switch__track {
@@ -453,6 +460,10 @@
 }
 .sheet--left.is-closing {
   animation-name: sheet-out-left;
+}
+.sheet:focus,
+.modal:focus {
+  outline: none;
 }
 .sheet__head {
   display: flex;
@@ -621,7 +632,7 @@
   border-collapse: collapse;
 }
 .table th {
-  padding: 0 var(--s2) var(--s1);
+  padding: 0 var(--s1) var(--s1);
   text-align: left;
   font-size: var(--t-meta);
   font-weight: 600;
@@ -629,7 +640,7 @@
   white-space: nowrap;
 }
 .table td {
-  padding: 12px var(--s2);
+  padding: var(--s1);
   border-top: 1px solid var(--line);
   vertical-align: middle;
 }
@@ -640,6 +651,11 @@
 .table th:last-child,
 .table td:last-child {
   padding-right: 0;
+}
+.table .date-cell {
+  min-width: 80px; /* "28 Nov 2026," over "14:32": wraps at the comma, never mid-date */
+  font-size: var(--t-meta); /* secondary to the amounts */
+  color: var(--ink-muted);
 }
 .table .is-num {
   text-align: right;
@@ -674,8 +690,8 @@
   .table--stack tr {
     display: grid;
     grid-template-columns: 1fr auto;
-    gap: 2px var(--s2);
-    padding: 12px 0;
+    gap: var(--s-half) var(--s2);
+    padding: var(--s2) 0;
     border-top: 1px solid var(--line);
   }
   .table--stack td {
@@ -742,7 +758,7 @@
   border-radius: 50%;
   background: var(--surface);
   border: 3px solid var(--line-strong);
-  color: #fff;
+  color: var(--on-accent);
 }
 .stepper li.is-done .stepper__dot {
   background: var(--accent);
@@ -760,6 +776,7 @@
   font-weight: 700;
 }
 .stepper__note {
+  min-height: 40px; /* two lines reserved: notes differ per status, the panel height must not (B3) */
   font-size: var(--t-meta);
   color: var(--ink-muted);
 }
@@ -828,7 +845,7 @@
   padding: 4px 12px;
   border-radius: var(--r-pill);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-family: var(--font-display);
   font-stretch: 75%;
   font-weight: 800;

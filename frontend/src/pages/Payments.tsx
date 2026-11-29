@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api'
 import { useAccounts, usePayments, useRefreshLedger } from '../api/queries'
 import { ApiError, type Payment } from '../api/types'
@@ -107,7 +107,7 @@ function NewPaymentSheet({ open, onClose }: { open: boolean; onClose: () => void
       if (e instanceof ApiError && e.code === 'INSUFFICIENT_FUNDS') {
         const payer = users.find((u) => u.id === user)
         setErrors({
-          amount: `Not enough available balance (${payer ? formatInr(payer.available ?? 0) : 'less than this'}). Lower the amount or add funds to this user.`,
+          amount: `Only ${payer ? formatInr(payer.available ?? 0) : 'less'} available. Lower the amount or add funds.`,
         })
       } else if (e instanceof ApiError && e.code === 'IDEMPOTENCY_CONFLICT') {
         setErrors({ key: 'That key was already used for a different request. A new key is ready; send again.' })
@@ -150,7 +150,7 @@ function NewPaymentSheet({ open, onClose }: { open: boolean; onClose: () => void
         ) : (
           <>
             <Button onClick={requestClose}>Cancel</Button>
-            <Button variant="primary" loading={pending} onClick={submit}>
+            <Button variant="primary" loading={pending} onClick={submit} className="btn--amount">
               {parsed.ok ? `Authorize ${formatInr(parsed.paise)}` : 'Authorize payment'}
             </Button>
           </>
@@ -209,9 +209,6 @@ function NewPaymentSheet({ open, onClose }: { open: boolean; onClose: () => void
               </div>
             </div>
             {failure && <ErrorNotice error={failure} />}
-            <Link to={`/payments/${created.transactionId}`} className="sr-only">
-              Open payment
-            </Link>
           </div>
         ) : (
           <>

@@ -262,11 +262,16 @@ function TestCapturePanel() {
         <Button variant="primary" loading={pending} onClick={run}>
           Capture a test payment
         </Button>
-        {pending && outcome && !outcome.done && (
-          <Button variant="tertiary" onClick={() => (stopRef.current = true)}>
-            Stop following
-          </Button>
-        )}
+        {/* Always laid out, shown only while following, so the panel never changes height (B3). */}
+        <Button
+          variant="tertiary"
+          onClick={() => (stopRef.current = true)}
+          className={pending && outcome && !outcome.done ? undefined : 'is-reserved'}
+          aria-hidden={pending && outcome && !outcome.done ? undefined : true}
+          tabIndex={pending && outcome && !outcome.done ? undefined : -1}
+        >
+          Stop following
+        </Button>
       </div>
       <div className="outcome" aria-live="polite">
         {outcome && (
@@ -274,7 +279,9 @@ function TestCapturePanel() {
             <div className="outcome__row">
               <StatusBadge status={outcome.status} />
               <span className="meta num">{outcome.seconds} s</span>
-              <Link to={`/payments/${outcome.paymentId}`}>Payment {outcome.paymentId.slice(0, 6)}</Link>
+              <Link className="place-link" to={`/payments/${outcome.paymentId}`}>
+                Payment {outcome.paymentId.slice(0, 6)}
+              </Link>
             </div>
             <p className={outcome.done ? 'outcome__verdict' : 'outcome__verdict muted'}>{outcome.verdict}</p>
           </>

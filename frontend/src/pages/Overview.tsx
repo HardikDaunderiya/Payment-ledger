@@ -42,7 +42,7 @@ function LedgerEquation({ stats }: { stats: Stats | undefined }) {
       <div className={balanced === false ? 'equation__result is-off' : 'equation__result'} aria-hidden="true">
         <span className="equation__op equation__op--result">=</span>
         <span className="equation__total">
-          {stats ? <Money paise={stats.systemBalanceMinor} size="hero" /> : <Skeleton width={220} height={88} style={{ opacity: 0.3 }} />}
+          {stats ? <Money paise={stats.systemBalanceMinor} size="hero" /> : <Skeleton width={152} height={88} style={{ opacity: 0.3 }} />}
         </span>
         <span className="equation__verdict">
           {stats === undefined
