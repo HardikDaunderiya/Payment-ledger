@@ -1,3 +1,4 @@
+import { hostedApi } from '../api/env'
 import { ApiError, type TransactionStatus } from '../api/types'
 
 export interface ErrorCopy {
@@ -19,10 +20,26 @@ const statusWords: Record<TransactionStatus, string> = {
   FAILED: 'failed',
 }
 
-/** Copy for an error, written from the next move. `context.status` is the payment's status when known. */
-export function describeError(error: unknown, context: { status?: TransactionStatus } = {}): ErrorCopy {
+/** Statuses Vercel's proxy and Render answer with while the free instance is still starting. */
+const STARTING_STATUSES = [502, 503, 504]
+
+/**
+ * Copy for an error, written from the next move. `context.status` is the payment's status when
+ * known; `context.hosted` says the API is the free hosted one (defaults to this build's setting).
+ */
+export function describeError(
+  error: unknown,
+  context: { status?: TransactionStatus; hosted?: boolean } = {},
+): ErrorCopy {
   const e = error instanceof ApiError ? error : new ApiError(0, 'UNKNOWN', String(error))
   const copy = (title: string, body: string): ErrorCopy => ({ title, body, code: e.code })
+  const hosted = context.hosted ?? hostedApi
+  if (hosted && (e.code === 'NETWORK' || STARTING_STATUSES.includes(e.status))) {
+    return copy(
+      'The API is still starting',
+      'The free server sleeps when nobody uses it and can take a minute or two to wake. Try again in a moment.',
+    )
+  }
   switch (e.code) {
     case 'INSUFFICIENT_FUNDS':
       return copy('Not enough available balance', 'Fund the user or lower the amount')

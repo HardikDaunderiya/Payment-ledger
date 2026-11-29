@@ -9,3 +9,8 @@ build/
 scripts/
 *.md
 docker-compose.yml
+# The console is built and hosted separately (Vercel); its node_modules would bloat the context.
+frontend/
+.claude/
+render.yaml
+Dockerfile.native

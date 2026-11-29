@@ -1,6 +1,7 @@
 server:
   # 8080 is already taken locally by an unrelated Zookeeper admin server.
-  port: ${SERVER_PORT:8081}
+  # Render (and most hosts) pass the port to listen on in PORT.
+  port: ${SERVER_PORT:${PORT:8081}}
 
 spring:
   application:
@@ -11,6 +12,9 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5434/payledger}
     username: ${DB_USER:payledger}
     password: ${DB_PASSWORD:payledger}
+    hikari:
+      # Free hosted Postgres (Neon) caps connections; the hosted deploy sets 5.
+      maximum-pool-size: ${DB_POOL_SIZE:10}
 
   jpa:
     hibernate:
@@ -49,7 +53,11 @@ management:
         include: health, info, prometheus, circuitbreakers
   endpoint:
     health:
-      show-details: always
+      show-details: ${HEALTH_SHOW_DETAILS:always}
+      # /actuator/health/liveness: the host's health check. It reports whether the app is up,
+      # not whether Postgres or Kafka are, so an outage there doesn't get the app restarted.
+      probes:
+        enabled: true
   health:
     circuitbreakers:
       enabled: true
@@ -85,6 +93,11 @@ resilience4j:
 payledger:
   kafka:
     transactions-topic: payledger.transactions
+    # Partitions for the topic and its DLT when the app creates them; the DLT needs at least as
+    # many as the source. Aiven's free Kafka allows 2.
+    partitions: ${KAFKA_TOPIC_PARTITIONS:3}
+    # Off where topics are created in the provider's console instead (hosted deploy).
+    create-topics: ${KAFKA_CREATE_TOPICS:true}
     # Kafka-level redelivery of a failed settlement before it goes to <topic>.DLT.
     settlement-retry-backoff-ms: 500
     settlement-retries: 2

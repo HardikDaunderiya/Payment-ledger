@@ -16,6 +16,18 @@ describe('describeError', () => {
       .toBe('This payment is reversed. Reload to see what it can do next.')
   })
 
+  it('explains a cold start on the hosted API instead of pointing at port 8081', () => {
+    const starting = 'The API is still starting'
+    expect(describeError(new ApiError(0, 'NETWORK', 'x'), { hosted: true }).title).toBe(starting)
+    expect(describeError(new ApiError(502, 'HTTP_502', 'x'), { hosted: true }).title).toBe(starting)
+    expect(describeError(new ApiError(504, 'HTTP_504', 'x'), { hosted: true }).title).toBe(starting)
+    // A real server error and a business refusal keep their own copy.
+    expect(describeError(new ApiError(500, 'INTERNAL_ERROR', 'x'), { hosted: true }).title).toMatch(/failed on the server/)
+    expect(describeError(new ApiError(422, 'INSUFFICIENT_FUNDS', 'x'), { hosted: true }).title).toBe('Not enough available balance')
+    // Local dev still says where the API should be running.
+    expect(describeError(new ApiError(0, 'NETWORK', 'x'), { hosted: false }).body).toMatch(/port 8081/)
+  })
+
   it('apologises only when the product is at fault', () => {
     expect(describeError(new ApiError(0, 'NETWORK', 'x')).title).toBe('Sorry, PayLedger is not reachable')
     expect(describeError(new ApiError(422, 'INSUFFICIENT_FUNDS', 'x')).title).not.toMatch(/sorry/i)
