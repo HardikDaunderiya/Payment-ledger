@@ -57,3 +57,15 @@ export function describeError(error: unknown, context: { status?: TransactionSta
         : copy('The request was refused', e.message)
   }
 }
+
+/**
+ * Whether a failed money request used up its idempotency key, so the next attempt needs a new one.
+ * The server stores a 4xx refusal under the key and replays it forever (and a changed request with
+ * the same key is a conflict). It frees or keeps the key on network failures, 5xx, lost races and
+ * a request still in flight: there, retrying with the same key is exactly what makes a retry safe.
+ */
+export function keyIsSpent(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false
+  if (error.status < 400 || error.status >= 500) return false
+  return error.code !== 'CONCURRENT_MODIFICATION' && error.code !== 'IDEMPOTENCY_IN_PROGRESS'
+}

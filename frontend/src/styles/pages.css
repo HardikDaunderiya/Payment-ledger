@@ -27,7 +27,7 @@
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--s1);
   padding-left: var(--s1);
   font-family: var(--font-display);
   font-weight: 800;
@@ -98,6 +98,11 @@
 .topbar {
   display: none;
 }
+.topbar__end {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
 .main {
   min-width: 0;
   padding: var(--s4) var(--s6) var(--s8);
@@ -117,8 +122,17 @@
 }
 .back {
   justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
   font-weight: 600;
   text-decoration: none;
+}
+.panel__head > a,
+.place-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
 }
 .back::before {
   content: '‹ ';
@@ -182,6 +196,7 @@
 .pairs--inline > div {
   display: grid;
   gap: 2px;
+  min-width: 140px; /* amounts change after capture/refund; the pair keeps its place (B3) */
 }
 .pairs--large dd {
   font-weight: 800;
@@ -190,18 +205,28 @@
 /* ---------- overview: the ledger equation ---------- */
 .equation {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: stretch;
   gap: var(--s2);
+  container-type: inline-size;
 }
+/* Four terms, two by two, or stacked: never three and one. Each column stays wider than its figure. */
 .equation__terms {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--s2);
+  gap: var(--s3) var(--s2);
   padding: var(--s3);
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--r-panel);
+}
+@container (max-width: 1060px) {
+  .equation__terms {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 560px) {
+  .equation__terms {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .equation__term {
   display: grid;
@@ -236,13 +261,11 @@
   margin-top: var(--s1);
 }
 .equation__result {
-  display: grid;
-  grid-template-columns: auto auto;
-  grid-template-rows: auto auto;
-  align-content: center;
-  column-gap: var(--s2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s3);
   row-gap: var(--s1);
-  min-width: 340px;
   padding: var(--s3) var(--s4);
   border-radius: var(--r-slab);
   background: var(--accent);
@@ -252,36 +275,47 @@
   background: var(--failed);
 }
 .equation__op--result {
-  grid-row: 1;
   color: rgba(255, 255, 255, 0.72);
   font-size: var(--t-money);
-  align-self: center;
 }
 .equation__total {
-  grid-row: 1;
-  grid-column: 2;
   min-height: 88px;
   display: flex;
   align-items: center;
 }
 .equation__verdict {
-  grid-column: 1 / -1;
-  max-width: 34ch;
+  max-width: 40ch;
   font-weight: 600;
 }
 .overview-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s3);
   align-items: start;
 }
 .overview-side {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: var(--s3);
+  align-items: start;
+}
+@media (min-width: 1400px) {
+  .overview-grid {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+  .overview-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.issuer-status {
+  display: grid;
+  gap: var(--s1);
+  justify-items: start;
+  min-height: 56px;
 }
 .tally {
   display: grid;
-  gap: 12px;
+  gap: var(--s1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -290,6 +324,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  height: 32px; /* same before and after the counts load (B3) */
 }
 .tally__count {
   font-family: var(--font-display);
@@ -353,6 +388,7 @@
 .detail__grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-rows: auto 1fr; /* a taller action panel grows row 2, so the postings don't move */
   grid-template-areas:
     'progress actions'
     'postings actions';
@@ -481,6 +517,7 @@
 }
 .rate-row input[type='range'] {
   width: 100%;
+  margin: 0;
   accent-color: var(--accent);
   min-height: var(--target);
 }
@@ -513,7 +550,7 @@
 }
 .explain ul {
   margin: var(--s1) 0 0;
-  padding-left: 20px;
+  padding-left: var(--s3);
   display: grid;
   gap: var(--s1);
   max-width: 62ch;
@@ -543,7 +580,7 @@
   display: grid;
   gap: var(--s2);
   width: 100%;
-  min-height: 160px;
+  min-height: 360px; /* room for progress, two rows of attempts, counts and the proof (B3) */
   align-content: start;
 }
 .race-progress {
@@ -618,17 +655,6 @@
 
 /* ---------- responsive: breakpoints where the content stops fitting ---------- */
 @media (max-width: 1180px) {
-  .equation {
-    grid-template-columns: 1fr;
-  }
-  .equation__terms {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: var(--s3);
-  }
-  .equation__result {
-    min-width: 0;
-    justify-content: start;
-  }
   .detail__grid {
     grid-template-columns: 1fr;
     grid-template-areas: 'progress' 'actions' 'postings';
@@ -639,11 +665,6 @@
   .lab-grid {
     grid-template-columns: 1fr;
     grid-template-areas: 'issuer' 'capture' 'race';
-  }
-}
-@media (max-width: 980px) {
-  .overview-grid {
-    grid-template-columns: 1fr;
   }
 }
 @media (max-width: 900px) {
@@ -672,6 +693,11 @@
     margin-top: var(--s3);
   }
 }
+@media (max-width: 420px) {
+  .topbar .brand__text {
+    display: none;
+  }
+}
 @media (max-width: 640px) {
   :root {
     --t-h1: 30px;
@@ -679,7 +705,6 @@
     --t-hero: 64px;
   }
   .equation__terms {
-    grid-template-columns: 1fr;
     padding: var(--s2);
   }
   .equation__term {

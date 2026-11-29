@@ -119,7 +119,9 @@ export function Accounts() {
           </p>
           {system.map((s) => (
             <p key={s.id} className="system-balance">
-              <Link to={`/accounts/${s.id}`}>{s.currency}</Link>
+              <Link className="place-link" to={`/accounts/${s.id}`}>
+                Money in account ({s.currency})
+              </Link>
               <Money paise={s.balanceMinor ?? 0} size="figure" />
             </p>
           ))}
@@ -249,7 +251,7 @@ function FundSheet({ account, onClose }: { account: Account | null; onClose: () 
   return (
     <Sheet
       open={account !== null}
-      title="Add test funds"
+      title="Add funds"
       onClose={close}
       dirty={amount !== ''}
       footer={(requestClose) => (
@@ -266,7 +268,7 @@ function FundSheet({ account, onClose }: { account: Account | null; onClose: () 
         <span className="field__static">{accountName(account?.ownerRef)}</span>
         <span className="meta">{formatInr(account?.available ?? 0)} available now</span>
       </div>
-      <Field id="fund-amount" label="Amount" error={error} hint="Moves money in from outside PayLedger">
+      <Field id="fund-amount" label="Amount" error={error} hint="Test money, moved in from outside PayLedger">
         <MoneyInput
           id="fund-amount"
           placeholder="0.00"

@@ -1,13 +1,13 @@
 import { Link } from 'react-router'
-import { usePayments, useStats } from '../api/queries'
+import { useIssuer, usePayments, useStats } from '../api/queries'
 import type { Stats, TransactionStatus } from '../api/types'
-import { Button, ErrorNotice, Money, Skeleton, StatusBadge, EmptyState } from '../components/ui'
+import { BreakerBadge, Button, ErrorNotice, Money, Skeleton, StatusBadge, EmptyState } from '../components/ui'
 import { describeError } from '../lib/errors'
 import { formatInr } from '../lib/money'
 import { PageHeader, PaymentsTable } from './shared'
 
 const terms = [
-  { kind: 'EXTERNAL_CLEARING', label: 'Money in', hint: 'Came in through Fund' },
+  { kind: 'EXTERNAL_CLEARING', label: 'Money in', hint: 'Came in through Add funds' },
   { kind: 'USER_AVAILABLE', label: 'Available', hint: 'Users can spend it' },
   { kind: 'USER_HELD', label: 'Held', hint: 'Authorized, not captured' },
   { kind: 'MERCHANT', label: 'Merchants', hint: 'Captured to merchants' },
@@ -47,9 +47,9 @@ function LedgerEquation({ stats }: { stats: Stats | undefined }) {
         <span className="equation__verdict">
           {stats === undefined
             ? 'Adding up every account'
-            : balanced
-              ? 'Books balance. Every rupee that came in is in an account.'
-              : `${stats.unbalancedTransactions} transactions out of balance`}
+            : `${balanced ? 'Books balance. ' : ''}${stats.unbalancedTransactions} ${
+                stats.unbalancedTransactions === 1 ? 'transaction' : 'transactions'
+              } out of balance${balanced ? '; every rupee that came in is in an account.' : '.'}`}
         </span>
       </div>
     </section>
@@ -61,6 +61,7 @@ const statusOrder: TransactionStatus[] = ['AUTHORIZED', 'CAPTURED', 'SETTLED', '
 export function Overview() {
   const stats = useStats()
   const payments = usePayments(8)
+  const issuer = useIssuer()
 
   return (
     <div className="page">
@@ -106,6 +107,20 @@ export function Overview() {
                 </li>
               ))}
             </ul>
+          </section>
+          <section className="panel" aria-labelledby="issuer-title">
+            <div className="panel__head">
+              <h2 id="issuer-title">Issuer</h2>
+              <Link to="/lab">Resilience lab</Link>
+            </div>
+            <div className="issuer-status">
+              <BreakerBadge state={issuer.data?.breakerState} />
+              <span className="meta">
+                {issuer.data
+                  ? `Failing ${Math.round(issuer.data.failureRate * 100)}% of calls, ${issuer.data.latencyMs} ms each`
+                  : 'Reading issuer settings'}
+              </span>
+            </div>
           </section>
           <section className="panel" aria-labelledby="volume-title">
             <h2 id="volume-title" className="panel__title">

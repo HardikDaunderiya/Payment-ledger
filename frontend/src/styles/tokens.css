@@ -14,6 +14,12 @@
   --accent: #2b3bff; /* 6.6:1 against white text */
   --accent-press: #1e2bd6;
   --accent-wash: #eceeff;
+  --accent-active: #1722b0; /* primary button pressed */
+  --accent-wash-press: #dfe2ff; /* secondary button pressed */
+  --row-hover: #f8f9ff;
+  --failed-hover: #8f1b12; /* destructive button hover */
+  --skeleton-hi: #f3f5f9;
+  --backdrop: rgba(16, 25, 53, 0.36);
   --settled: #0b7a4b;
   --settled-wash: #e2f5eb;
   --pending: #8a5a00;

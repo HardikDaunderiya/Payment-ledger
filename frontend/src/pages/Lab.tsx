@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
 import { useAccounts, useIssuer, useRefreshLedger } from '../api/queries'
+import { useLive } from '../app/live'
 import { ApiError, type Account, type TransactionStatus } from '../api/types'
 import { Button, BreakerBadge, ErrorNotice, Field, Glyph, Money, MoneyInput, StatusBadge } from '../components/ui'
 import { describeError, type ErrorCopy } from '../lib/errors'
@@ -195,11 +196,17 @@ function TestCapturePanel() {
   const [outcome, setOutcome] = useState<CaptureOutcome | null>(null)
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState<ErrorCopy | null>(null)
+  const { live } = useLive()
+  // Read inside the polling loop, so pausing Live updates or pressing Stop takes effect on the next tick.
+  const liveRef = useRef(live)
+  liveRef.current = live
+  const stopRef = useRef(false)
 
   async function run() {
     setPending(true)
     setFailure(null)
     setOutcome(null)
+    stopRef.current = false
     try {
       const merchant = await ensureMerchant(accounts.data)
       const user = await freshUser('lab', 1_000)
@@ -226,6 +233,12 @@ function TestCapturePanel() {
         } else if (seconds >= 20) {
           verdict = 'Still settling after 20 seconds. Check the issuer latency, then open the payment.'
           done = true
+        } else if (stopRef.current) {
+          verdict = 'Stopped following. Open the payment to see where it ends up.'
+          done = true
+        } else if (!liveRef.current) {
+          verdict = 'Live updates are paused, so this stopped following. Open the payment to see where it ends up.'
+          done = true
         }
         setOutcome({ paymentId: id, status, verdict, done, seconds })
         if (done) break
@@ -245,9 +258,16 @@ function TestCapturePanel() {
         Test capture
       </h2>
       <p className="muted">Authorizes and captures {formatInr(1_000)} for a new test user, then follows its settlement under the issuer settings above.</p>
-      <Button variant="primary" loading={pending} onClick={run}>
-        Capture a test payment
-      </Button>
+      <div className="button-row">
+        <Button variant="primary" loading={pending} onClick={run}>
+          Capture a test payment
+        </Button>
+        {pending && outcome && !outcome.done && (
+          <Button variant="tertiary" onClick={() => (stopRef.current = true)}>
+            Stop following
+          </Button>
+        )}
+      </div>
       <div className="outcome" aria-live="polite">
         {outcome && (
           <>

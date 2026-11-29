@@ -111,7 +111,7 @@ export function Sheet({
             <span style={{ display: 'flex', gap: 8 }}>
               <Button onClick={() => setConfirmDiscard(false)}>Keep editing</Button>
               <Button variant="danger" onClick={finishClose}>
-                Discard
+                Discard changes
               </Button>
             </span>
           </div>
