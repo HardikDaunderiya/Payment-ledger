@@ -1,0 +1,50 @@
+[
+  {
+    "name": "[Ljava.util.UUID;",
+    "unsafeAllocated": true
+  },
+  {
+    "name": "[Ljava.lang.String;",
+    "unsafeAllocated": true
+  },
+  {
+    "name": "[Ljava.lang.Long;",
+    "unsafeAllocated": true
+  },
+  {
+    "name": "[Ljava.lang.Integer;",
+    "unsafeAllocated": true
+  },
+  {
+    "name": "[J",
+    "unsafeAllocated": true
+  },
+  {
+    "name": "[I",
+    "unsafeAllocated": true
+  },
+  {
+    "name": "[Lcom.hardik.payledger.account.AccountKind;",
+    "unsafeAllocated": true
+  },
+  {
+    "name": "[Lcom.hardik.payledger.account.AccountStatus;",
+    "unsafeAllocated": true
+  },
+  {
+    "name": "[Lcom.hardik.payledger.ledger.Direction;",
+    "unsafeAllocated": true
+  },
+  {
+    "name": "[Lcom.hardik.payledger.idempotency.IdempotencyState;",
+    "unsafeAllocated": true
+  },
+  {
+    "name": "[Lcom.hardik.payledger.transaction.TransactionStatus;",
+    "unsafeAllocated": true
+  },
+  {
+    "name": "[Lcom.hardik.payledger.transaction.TransactionType;",
+    "unsafeAllocated": true
+  }
+]

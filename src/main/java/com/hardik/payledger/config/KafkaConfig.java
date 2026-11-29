@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.kafka.config.TopicBuilder;
+import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
@@ -23,23 +24,31 @@ import org.springframework.util.backoff.FixedBackOff;
  * {@code settlement-retry-backoff-ms} apart, then published to
  * {@code <topic>.DLT} with the original payload and the exception in its headers.
  * Malformed messages and unknown payments skip the redeliveries: they can never succeed.
+ *
+ * <p>The app creates both topics on startup unless {@code payledger.kafka.create-topics} is
+ * false, as on hosted Kafka where they are created in the provider's console. That switch is
+ * read at runtime: a condition on the beans would be fixed when the native image is compiled.
  */
 @Configuration
 public class KafkaConfig {
 
     private static final Logger log = LoggerFactory.getLogger(KafkaConfig.class);
 
-    /** Partition count for both topics; the DLT must have at least as many as the source. */
-    private static final int PARTITIONS = 3;
-
-    @Bean
-    NewTopic transactionsTopic(@Value("${payledger.kafka.transactions-topic}") String topic) {
-        return TopicBuilder.name(topic).partitions(PARTITIONS).replicas(1).build();
+    KafkaConfig(KafkaAdmin admin, @Value("${payledger.kafka.create-topics}") boolean createTopics) {
+        admin.setAutoCreate(createTopics);
     }
 
     @Bean
-    NewTopic transactionsDeadLetterTopic(@Value("${payledger.kafka.transactions-topic}") String topic) {
-        return TopicBuilder.name(topic + ".DLT").partitions(PARTITIONS).replicas(1).build();
+    NewTopic transactionsTopic(@Value("${payledger.kafka.transactions-topic}") String topic,
+                               @Value("${payledger.kafka.partitions}") int partitions) {
+        return TopicBuilder.name(topic).partitions(partitions).replicas(1).build();
+    }
+
+    /** Same partition count as the source: the recoverer publishes to the record's own partition. */
+    @Bean
+    NewTopic transactionsDeadLetterTopic(@Value("${payledger.kafka.transactions-topic}") String topic,
+                                         @Value("${payledger.kafka.partitions}") int partitions) {
+        return TopicBuilder.name(topic + ".DLT").partitions(partitions).replicas(1).build();
     }
 
     @Bean

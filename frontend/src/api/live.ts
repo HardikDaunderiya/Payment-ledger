@@ -9,8 +9,12 @@ import {
   type Result,
   type Stats,
 } from './types'
+import { trackSlow } from './slow'
 
-/** Talks to the Spring Boot API. In dev, Vite proxies /api and /actuator to :8081. */
+/**
+ * Talks to the Spring Boot API. In dev, Vite proxies /api and /actuator to :8081; on Vercel, its
+ * rewrites (frontend/vercel.json) forward them to the Render service.
+ */
 export function createLiveApi(base = ''): PayLedgerApi {
   async function call<T>(method: string, path: string, body?: unknown, idempotencyKey?: string): Promise<Result<T>> {
     const headers = new Headers({ Accept: 'application/json' })
@@ -18,11 +22,13 @@ export function createLiveApi(base = ''): PayLedgerApi {
     if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey)
     let response: Response
     try {
-      response = await fetch(`${base}/api/v1${path}`, {
-        method,
-        headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
-      })
+      response = await trackSlow(
+        fetch(`${base}/api/v1${path}`, {
+          method,
+          headers,
+          body: body === undefined ? undefined : JSON.stringify(body),
+        }),
+      )
     } catch {
       throw new ApiError(0, 'NETWORK', 'The PayLedger API did not answer')
     }
@@ -67,7 +73,7 @@ export function createLiveApi(base = ''): PayLedgerApi {
     settlementCounters: async () => {
       let text: string
       try {
-        text = await (await fetch(`${base}/actuator/prometheus`)).text()
+        text = await (await trackSlow(fetch(`${base}/actuator/prometheus`))).text()
       } catch {
         throw new ApiError(0, 'NETWORK', 'The PayLedger API did not answer')
       }

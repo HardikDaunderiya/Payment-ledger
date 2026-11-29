@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
 import { NavLink, Outlet, ScrollRestoration } from 'react-router'
-import { apiMode } from '../api'
+import { apiMode, hostedApi } from '../api'
 import { useIssuer } from '../api/queries'
+import { useSlowRequests } from '../api/slow'
 import { Sheet } from '../components/overlays'
 import { BreakerBadge, Glyph, Switch } from '../components/ui'
 import { useLive } from './live'
@@ -21,6 +22,24 @@ function Brand() {
       </span>
       <span className="brand__text">PayLedger</span>
     </span>
+  )
+}
+
+/**
+ * The hosted API sleeps when idle, so the first visit waits about a minute on skeletons. Say why,
+ * once a request has waited 5 s. Fixed to the viewport so it moves no content when it comes and goes.
+ */
+function WakeNotice() {
+  const slow = useSlowRequests()
+  return (
+    <div className="wake-toast" role="status">
+      {slow && (
+        <div className="notice notice--info">
+          <span className="notice__title">Waking the API</span>
+          <span>It sleeps after 15 minutes without visitors, so the first request takes about a minute.</span>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -89,6 +108,7 @@ export function AppShell() {
       <main id="main" ref={main} tabIndex={-1} className="main">
         <Outlet />
       </main>
+      {hostedApi && <WakeNotice />}
       <ScrollRestoration />
     </div>
   )

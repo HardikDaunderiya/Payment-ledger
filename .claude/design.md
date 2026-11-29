@@ -50,6 +50,8 @@ Copy controls: an icon button 8 px after the ID or key it copies; visible on hov
 
 ## In progress
 All five screens built and wired (live API and mock). Design check round 1: FIX-FIRST (equation overflow, size-shifting slots, test capture ignoring pause, four missing brief items, key not rotated after a refusal); all fixed. Round 2: FIX-FIRST (Payments page overflow from the new Refunded column, progress panel height while polling, wrapping error message); fixed. Round 3: FIX-FIRST (race result collapsing when fired again at <= 480 px); fixed with a never-shrinking result area. Round 4: all round-3 fixes held; FIX-FIRST on an older issue (phone top bar stretched on short pages: shell rows now auto 1fr). Content side padding is 32 px below 1360 px so the full payments table fits at 1280. Round 5 (final, focused) running; on SHOW: merge PR #2, publish the prototype.
+Rounds 5 and the polish PR #3 done; prototype republished 2026-11-29.
+Deploy (2026-11-29, branch deploy-free-tier): hosted builds show a "Waking the API" toast once any request has waited 5 s (fixed bottom-right, 400 px max, info notice with the overlay shadow, role=status, pointer-events none, so it moves no content); hosted error copy for network/502/503/504 says the API is still starting. Measured at 1512 and 375: no layout shift, no horizontal overflow. Not yet through the independent design check.
 Known, not changed: the stepper shows Authorized → Captured → Refunded after a refund, dropping Settled (settlement history isn't recorded); skeletons are simpler than the 375 px card layout.
 
 ## Project pitfalls
