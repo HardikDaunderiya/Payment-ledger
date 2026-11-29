@@ -7,7 +7,7 @@ import { ApiError, type Payment } from '../api/types'
 import { FlowRail, Stepper } from '../components/ledger'
 import { ConfirmModal } from '../components/overlays'
 import { Button, ErrorNotice, Field, IdText, Money, MoneyInput, Segmented, Skeleton, StatusBadge, statusLabel } from '../components/ui'
-import { describeError, type ErrorCopy } from '../lib/errors'
+import { describeError, keyIsSpent, type ErrorCopy } from '../lib/errors'
 import { formatDate, formatInr, parseRupees, toRupeeInput } from '../lib/money'
 import { useAccountNames } from './shared'
 
@@ -121,6 +121,7 @@ function useMoneyAction(payment: Payment) {
       await refresh()
       return true
     } catch (e) {
+      if (keyIsSpent(e)) setKey(crypto.randomUUID()) // the server replays this refusal for the old key
       if (e instanceof ApiError && e.code === 'VALIDATION_FAILED') setFieldError(e.message)
       else setFailure(describeError(e, { status: payment.status }))
       await refresh()

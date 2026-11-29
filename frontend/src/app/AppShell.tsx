@@ -19,7 +19,7 @@ function Brand() {
       <span className="brand__mark" aria-hidden="true">
         =0
       </span>
-      PayLedger
+      <span className="brand__text">PayLedger</span>
     </span>
   )
 }
@@ -69,6 +69,8 @@ export function AppShell() {
       </aside>
       <header className="topbar">
         <Brand />
+        <span className="topbar__end">
+          <BreakerBadge state={issuer.data?.breakerState} />
         <button
           type="button"
           className="icon-btn"
@@ -78,6 +80,7 @@ export function AppShell() {
         >
           <Glyph name="menu" />
         </button>
+        </span>
       </header>
       <Sheet open={menuOpen} title="Menu" side="left" onClose={() => setMenuOpen(false)}>
         {nav}

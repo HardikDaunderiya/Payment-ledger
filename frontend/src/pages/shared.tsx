@@ -69,6 +69,11 @@ export function PaymentsTable({
               Captured
             </th>
           )}
+          {!compact && (
+            <th scope="col" className="is-num">
+              Refunded
+            </th>
+          )}
           {!compact && <th scope="col">Authorized</th>}
         </tr>
       </thead>
@@ -94,6 +99,11 @@ export function PaymentsTable({
             {!compact && (
               <td data-label="Captured" className="is-num">
                 <Money paise={p.capturedMinor} />
+              </td>
+            )}
+            {!compact && (
+              <td data-label="Refunded" className="is-num">
+                <Money paise={p.refundedMinor} />
               </td>
             )}
             {!compact && (

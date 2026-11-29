@@ -5,7 +5,7 @@ import { useAccounts, usePayments, useRefreshLedger } from '../api/queries'
 import { ApiError, type Payment } from '../api/types'
 import { Sheet } from '../components/overlays'
 import { Button, Combobox, EmptyState, ErrorNotice, Field, IdText, Money, MoneyInput, StatusBadge } from '../components/ui'
-import { describeError, type ErrorCopy } from '../lib/errors'
+import { describeError, keyIsSpent, type ErrorCopy } from '../lib/errors'
 import { formatInr, parseRupees } from '../lib/money'
 import { PageHeader, PaymentsTable } from './shared'
 
@@ -102,14 +102,17 @@ function NewPaymentSheet({ open, onClose }: { open: boolean; onClose: () => void
       setCreated(result.data)
       refresh()
     } catch (e) {
-      const copy = describeError(e)
+      // A refusal the server stored is what this key will replay from now on: the next attempt is a new request.
+      if (keyIsSpent(e)) setKey(crypto.randomUUID())
       if (e instanceof ApiError && e.code === 'INSUFFICIENT_FUNDS') {
         const payer = users.find((u) => u.id === user)
-        setErrors({ amount: `Not enough available balance: ${payer ? formatInr(payer.available ?? 0) : 'less than this'} available` })
+        setErrors({
+          amount: `Not enough available balance (${payer ? formatInr(payer.available ?? 0) : 'less than this'}). Lower the amount or add funds to this user.`,
+        })
       } else if (e instanceof ApiError && e.code === 'IDEMPOTENCY_CONFLICT') {
-        setErrors({ key: 'This key was already used for a different payment. Generate a new key.' })
+        setErrors({ key: 'That key was already used for a different request. A new key is ready; send again.' })
       } else {
-        setFailure(copy)
+        setFailure(describeError(e))
       }
     } finally {
       setPending(false)
@@ -141,12 +144,9 @@ function NewPaymentSheet({ open, onClose }: { open: boolean; onClose: () => void
       dirty={dirty}
       footer={(requestClose) =>
         created ? (
-          <>
-            <Button onClick={requestClose}>Close</Button>
-            <Button variant="primary" onClick={() => navigate(`/payments/${created.transactionId}`)}>
-              Open payment
-            </Button>
-          </>
+          <Button variant="primary" onClick={() => navigate(`/payments/${created.transactionId}`)}>
+            Open payment
+          </Button>
         ) : (
           <>
             <Button onClick={requestClose}>Cancel</Button>
@@ -215,7 +215,16 @@ function NewPaymentSheet({ open, onClose }: { open: boolean; onClose: () => void
           </div>
         ) : (
           <>
-            <Field id="np-user" label="User" error={errors.user} hint="Pays from their available balance">
+            <Field
+              id="np-user"
+              label="User"
+              error={errors.user}
+              hint={
+                user
+                  ? `${formatInr(users.find((u) => u.id === user)?.available ?? 0)} available to spend`
+                  : 'Pays from their available balance'
+              }
+            >
               <Combobox
                 id="np-user"
                 placeholder="Search users"

@@ -212,10 +212,10 @@ const breakerLook: Partial<Record<BreakerState, { label: string; tone: string; g
 }
 
 export function BreakerBadge({ state }: { state: BreakerState | undefined }) {
-  if (!state) return <span className="badge badge--neutral">Breaker unknown</span>
+  if (!state) return <span className="badge badge--neutral badge--breaker">Breaker unknown</span>
   const look = breakerLook[state] ?? { label: `Breaker ${state.toLowerCase()}`, tone: 'neutral', glyph: 'ring' as GlyphName }
   return (
-    <span className={`badge badge--${look.tone}`}>
+    <span className={`badge badge--${look.tone} badge--breaker`}>
       <Glyph name={look.glyph} size={14} />
       {look.label}
     </span>
