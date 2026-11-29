@@ -107,7 +107,7 @@ export function PaymentsTable({
               </td>
             )}
             {!compact && (
-              <td data-label="Authorized" className="nowrap">
+              <td data-label="Authorized" className="date-cell">
                 {formatDate(p.createdAt)}
               </td>
             )}

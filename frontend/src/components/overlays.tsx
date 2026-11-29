@@ -19,11 +19,42 @@ function trapTab(event: KeyboardEvent<HTMLElement>, container: HTMLElement | nul
   }
 }
 
+// The control a pointer last pressed. A click doesn't always move focus (Safari, synthesized clicks),
+// so this is the fallback for "who opened this overlay" when focus is still on <body>.
+let lastPressed: HTMLElement | null = null
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      lastPressed = (event.target as Element | null)?.closest<HTMLElement>(FOCUSABLE) ?? null
+    },
+    true,
+  )
+}
+
+/** Esc closes the overlay wherever focus is, not only when focus is inside the panel. */
+function useEscape(open: boolean, onEscape: () => void) {
+  const handler = useRef(onEscape)
+  handler.current = onEscape
+  useEffect(() => {
+    if (!open) return
+    const listener = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        handler.current()
+      }
+    }
+    document.addEventListener('keydown', listener)
+    return () => document.removeEventListener('keydown', listener)
+  }, [open])
+}
+
 /** Locks page scroll and returns focus to the opener when the overlay goes away. */
 function useOverlayLifecycle(open: boolean, panel: React.RefObject<HTMLElement | null>, initialFocus?: string) {
   useEffect(() => {
     if (!open) return
-    const opener = document.activeElement as HTMLElement | null
+    const active = document.activeElement as HTMLElement | null
+    const opener = active && active !== document.body ? active : lastPressed
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     const target = initialFocus
@@ -63,6 +94,7 @@ export function Sheet({
   const panel = useRef<HTMLDivElement>(null)
   const titleId = useId()
   useOverlayLifecycle(open, panel)
+  useEscape(open, () => requestClose())
 
   function finishClose() {
     setClosing(true)
@@ -87,14 +119,9 @@ export function Sheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        tabIndex={-1}
         className={['sheet', side === 'left' && 'sheet--left', closing && 'is-closing'].filter(Boolean).join(' ')}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.preventDefault()
-            requestClose()
-          }
-          trapTab(e, panel.current)
-        }}
+        onKeyDown={(e) => trapTab(e, panel.current)}
       >
         <div className="sheet__head">
           <h2 id={titleId}>{title}</h2>
@@ -145,6 +172,9 @@ export function ConfirmModal({
   const panel = useRef<HTMLDivElement>(null)
   const titleId = useId()
   useOverlayLifecycle(open, panel, '[data-autofocus]')
+  useEscape(open, () => {
+    if (!loading) onCancel()
+  })
   if (!open) return null
   return createPortal(
     <>
@@ -154,14 +184,9 @@ export function ConfirmModal({
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        tabIndex={-1}
         className="modal"
-        onKeyDown={(e) => {
-          if (e.key === 'Escape' && !loading) {
-            e.preventDefault()
-            onCancel()
-          }
-          trapTab(e, panel.current)
-        }}
+        onKeyDown={(e) => trapTab(e, panel.current)}
       >
         <h2 id={titleId}>{title}</h2>
         <div style={{ display: 'grid', gap: 8 }}>{children}</div>

@@ -14,6 +14,8 @@
   --accent: #2b3bff; /* 6.6:1 against white text */
   --accent-press: #1e2bd6;
   --accent-wash: #eceeff;
+  --on-accent: #ffffff; /* text and marks on cobalt and other filled surfaces */
+  --on-accent-muted: rgba(255, 255, 255, 0.72);
   --accent-active: #1722b0; /* primary button pressed */
   --accent-wash-press: #dfe2ff; /* secondary button pressed */
   --row-hover: #f8f9ff;

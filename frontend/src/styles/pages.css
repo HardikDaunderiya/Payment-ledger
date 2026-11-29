@@ -5,6 +5,7 @@
   min-height: 100vh;
 }
 .skip {
+  min-height: var(--target);
   position: absolute;
   left: var(--s2);
   top: -100px;
@@ -41,7 +42,7 @@
   height: 32px;
   border-radius: 8px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-stretch: 75%;
   font-size: var(--t-lead);
   font-weight: 800;
@@ -110,6 +111,7 @@
 }
 .page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* children can't widen the page; wide tables scroll inside their panel */
   gap: var(--s3);
   max-width: var(--content-max);
 }
@@ -269,17 +271,18 @@
   padding: var(--s3) var(--s4);
   border-radius: var(--r-slab);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 .equation__result.is-off {
   background: var(--failed);
 }
 .equation__op--result {
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--on-accent-muted);
   font-size: var(--t-money);
 }
 .equation__total {
   min-height: 88px;
+  min-width: 160px; /* the "₹0.00" figure and its placeholder share one width, so the verdict doesn't slide (B3) */
   display: flex;
   align-items: center;
 }
@@ -410,6 +413,7 @@
 }
 .settling {
   margin-top: var(--s2);
+  min-height: 40px; /* reserved even when nothing is settling, so the panel never changes height (B3) */
 }
 .action {
   display: grid;
@@ -559,7 +563,11 @@
   display: grid;
   gap: var(--s1);
   width: 100%;
-  min-height: 72px;
+  min-height: 104px; /* badge row plus a verdict of up to three lines */
+  align-content: start;
+}
+.is-reserved {
+  visibility: hidden;
 }
 .outcome__row {
   display: flex;
@@ -603,7 +611,7 @@
   height: 36px;
   border-radius: 8px;
   border: 2px dashed var(--line-strong);
-  color: #fff;
+  color: var(--on-accent);
   transition: background-color 120ms var(--ease-out);
 }
 .race-cell.is-authorized {
@@ -637,10 +645,10 @@
   padding: var(--s3);
   border-radius: var(--r-slab);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 .proof a {
-  color: #fff;
+  color: var(--on-accent);
 }
 .proof.is-off {
   background: var(--failed);

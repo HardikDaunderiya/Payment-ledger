@@ -74,11 +74,13 @@ export function PaymentDetail() {
             Progress
           </h2>
           {payment ? <Stepper payment={payment} /> : <Skeleton width="100%" height={56} />}
-          {payment?.status === 'CAPTURED' && (
-            <p className="meta settling" aria-live="polite">
-              {live ? 'Checking settlement every second' : 'Live updates are paused; turn them on to watch settlement'}
-            </p>
-          )}
+          <p className="meta settling" aria-live="polite">
+            {payment?.status === 'CAPTURED'
+              ? live
+                ? 'Checking settlement every second'
+                : 'Live updates are paused; turn them on to watch settlement'
+              : ''}
+          </p>
         </section>
 
         <section className="panel detail__actions" aria-labelledby="actions-title">
