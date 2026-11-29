@@ -98,7 +98,9 @@ docker compose --profile app up --build
 
 Host ports avoid clashing with local installs and can be changed with `PAYLEDGER_DB_PORT`,
 `PAYLEDGER_KAFKA_PORT` and `PAYLEDGER_APP_PORT`. The app reads `DB_URL`, `DB_USER`, `DB_PASSWORD`,
-`KAFKA_BOOTSTRAP_SERVERS` and `SERVER_PORT`.
+`KAFKA_BOOTSTRAP_SERVERS` and `SERVER_PORT` (or `PORT`). For hosted Postgres and Kafka it also reads
+`DB_POOL_SIZE`, `KAFKA_TOPIC_PARTITIONS`, `KAFKA_CREATE_TOPICS`, `HEALTH_SHOW_DETAILS` and Spring
+Boot's `SPRING_KAFKA_SSL_*` settings.
 
 ## Web console
 
@@ -117,6 +119,13 @@ npm run dev          # http://localhost:5180, talks to the API on :8081 through 
 npm run dev:mock     # http://localhost:5199, no backend needed: an in-browser mock with sample data
 npm test             # unit tests, including the mock backend's ledger rules
 ```
+
+## Deploy
+
+[`docs/DEPLOY.md`](docs/DEPLOY.md) puts PayLedger on free tiers with no credit card: the console on
+Vercel, the API on Render, Postgres on Neon, Kafka on Aiven. The API ships as a GraalVM native image
+(`Dockerfile.native`) because Render's free plan has a tenth of a CPU. CI compiles it, runs the demo
+script against it, publishes it to GitHub's container registry and triggers the Render deploy.
 
 ## API
 
@@ -185,7 +194,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `./gradlew buil
 open questions. The main known limitations:
 
 - Payments parked in `PENDING_SETTLEMENT` are not yet re-sent to the issuer automatically.
-- The `/demo` endpoints are unauthenticated and always enabled.
+- The `/demo` endpoints are unauthenticated and always enabled, including on the public demo.
 - Idempotency keys never expire.
 - There is no authentication; it's out of scope for this project.
 
@@ -201,9 +210,11 @@ src/main/java/com/hardik/payledger/
   outbox/        transactional outbox and Kafka relay
   settlement/    Kafka consumer, issuer stub, Resilience4j gateway
   common/        errors, money helpers, optimistic-lock retry
-  config/        Kafka, OpenAPI, web, scheduling
+  config/        Kafka, OpenAPI, web, scheduling, native-image hints
 src/main/resources/db/migration/   Flyway migrations
 src/test/java/.../it/              Testcontainers integration tests
 scripts/demo.sh                    end-to-end demo
 frontend/                          React web console (live API or in-browser mock)
+Dockerfile, Dockerfile.native      JVM image (compose) and native image (hosted)
+render.yaml, frontend/vercel.json  free-tier hosting config; steps in docs/DEPLOY.md
 ```

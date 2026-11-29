@@ -1,0 +1,27 @@
+# syntax=docker/dockerfile:1
+# Native image of the API for the hosted deploy (Render's free plan: 0.1 CPU, 512 MB).
+# The JVM image (Dockerfile) stays the default for docker compose and local work.
+# Compiling takes several minutes and ~6 GB of memory; CI builds this, not Render.
+
+# --- build: AOT-process and compile to a native binary with GraalVM ------------
+FROM ghcr.io/graalvm/native-image-community:21 AS build
+# The Gradle wrapper script needs xargs, which this slim image leaves out.
+RUN microdnf install -y findutils && microdnf clean all
+WORKDIR /workspace
+COPY gradlew settings.gradle build.gradle ./
+COPY gradle gradle
+COPY src src
+RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon --console=plain nativeCompile
+
+# --- run: the binary on a small glibc base, non-root ----------------------------
+FROM debian:bookworm-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --system payledger && useradd --system --gid payledger payledger
+WORKDIR /app
+COPY --from=build /workspace/build/native/nativeCompile/payledger /app/payledger
+USER payledger
+EXPOSE 8081
+# A fixed heap ceiling leaves room for the rest of the process inside 512 MB.
+ENTRYPOINT ["/app/payledger", "-Xmx256m"]

@@ -2,6 +2,8 @@ plugins {
     id 'java'
     id 'org.springframework.boot' version '3.3.5'
     id 'io.spring.dependency-management' version '1.1.6'
+    // Native image for the hosted deploy (Dockerfile.native); the version Boot 3.3 is tested with.
+    id 'org.graalvm.buildtools.native' version '0.10.3'
 }
 
 group = 'com.hardik'
@@ -68,6 +70,28 @@ tasks.register('integrationTest', Test) {
         includeTags 'integration'
     }
     shouldRunAfter tasks.named('test')
+}
+
+// `nativeCompile` (needs GraalVM 21; Dockerfile.native has it): a standalone binary that starts in
+// well under a second, for the 0.1-CPU free host where the JVM build took over 10 minutes to start.
+graalvmNative {
+    metadataRepository {
+        enabled = true
+    }
+    binaries {
+        main {
+            imageName = 'payledger'
+            // Don't assume the build machine's CPU features on the host's CPU.
+            buildArgs.add('-march=compatibility')
+            // Fits an 8 GB Docker VM (the compiler otherwise sizes its heap from all of it).
+            buildArgs.add('-J-Xmx5g')
+        }
+    }
+}
+
+// Tests run on the JVM only. Test AOT can't process @MockBean, and nothing uses its output.
+tasks.named('processTestAot') {
+    enabled = false
 }
 
 tasks.named('check') {
