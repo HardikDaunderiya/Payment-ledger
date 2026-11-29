@@ -7,7 +7,7 @@ Newest work first within each section. Status legend:
 - **Made**: decided and built; listed so you can veto it.
 - **Inherited**: already in the code before this log started.
 
-Last updated: 2026-11-28 (Day 4 done).
+Last updated: 2026-11-28 (Day 4 done; web console built).
 
 ---
 
@@ -26,11 +26,39 @@ Last updated: 2026-11-28 (Day 4 done).
 | ~~O9~~ | ~~Git.~~ **Resolved (Day 4):** repo set up, history joined with GitHub's initial commit, `bin/` untracked. See D4.13. | — | — |
 | O10 | **CI has never actually run.** The workflow is written and everything it runs passes locally, but nothing has been pushed. | (a) Push `main` + `day-4`, open a PR, watch the first run. (b) Wait. | **(a)** when you're ready; it needs your OK since it publishes to GitHub. |
 | O11 | **Stretch tier not started:** Redis in-flight idempotency lock + per-account velocity limit; k6 load test for a real p99/throughput number. | (a) Do k6 first (gives the resume number; needs `brew install k6`). (b) Redis lock (also fixes O4). (c) Skip. | **(a)** then **(b)**. |
+| O13 | **Typography and colour were picked by me, not you.** You chose the direction (C. Modern fintech) and "Loud"; the design process normally asks you to pick type, then palette. I chose Bricolage Grotesque (display; condensed heavy figures) + Schibsted Grotesk (interface), and cobalt `#2B3BFF` as the one accent. | (a) Keep. (b) Tell me what to change; the tokens live in one file (`frontend/src/styles/tokens.css`) and `.claude/design.md`. | Review the prototype and say what feels off. |
+| O14 | **How the console is served outside dev.** Today: `npm run dev` (Vite, proxies `/api` to :8081). Nothing serves the built console in Docker or production. | (a) Serve `frontend/dist` as Spring Boot static resources (one container, same origin, no CORS). (b) nginx container in compose that proxies `/api`. | **(a)** if you deploy it; it's the smallest moving part. |
+| O15 | **The lab detects a dead-letter by a counter, not per payment.** "Test capture" compares `payledger_settlement_total{result="dlq"}` before and after; another failing settlement at the same moment could be misattributed. | (a) Endpoint exposing a payment's settlement attempts. (b) Keep (fine for a single-user demo). | (b) for now. |
 | O12 | **Image is 627 MB** (Ubuntu-based Temurin JRE). | (a) `eclipse-temurin:21-jre-alpine` or distroless (~200 MB). (b) jlink a custom runtime. (c) Keep. | (c) for now; (a) is a one-line change if size matters. |
 
 ---
 
-## 2. Day 4: integration tests, CI, Docker, docs
+## 2. Web console (`frontend/`)
+
+| # | Decision | Why | Alternatives considered |
+|---|----------|-----|------------------------|
+| F.1 | **No Figma; designed and built in code.** | Your only Figma access is the Upgrad org with a View seat (can't create files, and it's a work account for a personal project). You picked "Skip Figma". | A personal Figma file shared with your work login; trying the org's drafts. |
+| F.2 | **Direction C (modern fintech), loud** (your picks). Loudness spent in three places: the **ledger equation** hero (money in + available + held + merchants **= ₹0.00** on a cobalt slab), the **flow rail** (debit account → cobalt rail carrying the amount → credit account) on every posting, and huge condensed figures. Everything else is quiet: flat panels with 1 px lines, one accent, status colours only in badges. | The hero shows the one thing a double-entry ledger promises, live from `/stats`; it replaces generic KPI tiles. Recorded as signature traits in `.claude/design.md`. | KPI tile row; dark ops console (direction A); ledger-book serif (B). |
+| F.3 | **Stack:** React 19, Vite 7, TypeScript 5.9, React Router 7, TanStack Query 5, plain CSS with tokens; fonts self-hosted via Fontsource. **Pinned to majors I know**, though newer ones exist (Vite 8, Router 8, TS 7). | Avoids guessing at changed APIs; upgrade later deliberately. | Latest majors; Tailwind; a component kit. |
+| F.4 | **One `PayLedgerApi` interface, two implementations:** live (`fetch`; Vite dev server proxies `/api` and `/actuator` to :8081, so no CORS config) and an **in-browser mock** that follows the backend's rules (balanced postings, no overdraft, state machine, idempotency replay/conflict, 3 × 3 settlement attempts, breaker opening at ≥ 50% failures after 10 calls). Mock rules are unit-tested (10 tests) so the prototype can't show a guarantee the backend lacks. | The published prototype has to work without a backend. | CORS on the backend + always-live; MSW. |
+| F.5 | **Backend read endpoints added** for the console: `GET /api/v1/payments` (newest first, captured/refunded amounts), `GET /api/v1/payments/{id}` (each posting with its legs), `GET /api/v1/accounts` (users as available + held pairs), `GET /api/v1/stats` (counts by status, volumes, balance by account kind, unbalanced-transaction count). 6 new integration tests. | The API had no way to list anything. | Client-side bookkeeping of ids. |
+| F.6 | Lists order by `created_at DESC, id DESC`. | `created_at` is whole seconds (D1.1); the id tie-break keeps the order **stable** across polls (rows don't jump), though not true insertion order within a second. | A sequence column (migration). |
+| F.7 | **Polling, not push:** stats and payments 3 s, a settling payment 1 s (stops on any final state), issuer 2 s, accounts 5 s; one **Live updates** switch pauses all of it. | Simple and enough for a demo. The pause switch satisfies the "anything that updates by itself can be paused" rule. | SSE/WebSocket from the backend. |
+| F.8 | **No optimistic updates;** every money move refetches from the server. | The screen never shows a state the backend rejected. | Optimistic UI with rollback. |
+| F.9 | **Every money action carries a visible, client-generated idempotency key** (new key after each success). The New payment sheet has **Send again with same key**, which shows the API's `Idempotent-Replayed: true`. | Makes the idempotency guarantee demonstrable, not just claimed. | Hidden keys. |
+| F.10 | Refund and Reverse confirm in a modal stating the amount and recipient (Cancel is the default); Capture doesn't. Partial amounts are one choice away (Full / Partial). | They move money and can't be undone; capture is the expected next step. | Confirm everything; type-to-confirm. |
+| F.11 | **Routing:** hash routes (`#/payments/<id>`) locally and live; the published prototype uses in-memory routing. | The artifact frame only passes a plain `#name` between its URL and the page. | Browser history routing (needs server rewrites). |
+| F.12 | The lab's **race** creates a fresh funded user each run; **test capture** creates a fresh ₹10 user. Accounts accumulate; nothing cleans up. | Each run starts from a known balance. | Reuse one user and top it up. |
+| F.13 | The lab explains that **dead-letter vs. Pending settlement depends on the breaker's recent calls** (D3.12) and tells you to reset the breaker to see a dead-letter first. | Found while testing: with earlier successes in the window, the breaker opened after 6 failures and the first failing payment was parked, not dead-lettered. | Silently auto-reset the breaker (would hide real behaviour). |
+| F.14 | **Responsive:** the rail becomes a top bar + menu sheet below 900 px; tables become label/value rows below 640 px; detail stacks progress → next step → postings; the flow rail turns vertical. Checked at 375 px: no route overflows. | Order of need on small screens. | Separate mobile layouts. |
+| F.15 | CI gets a **frontend job** (npm ci, tests, type-check, live and prototype builds). | Keeps the console from rotting. | — |
+| F.16 | **Independent design check, round 1: FIX-FIRST** (measured at 1440 / 1280 / 375). Fixed: equation figures overflowing at 1440 and overlapping at 1280; Recent payments hiding Amount at 1280; five slots changing size as data arrived; test capture polling while Live updates was paused; four brief items missing (out-of-balance count, Refunded column, breaker visible on phones, selected user's balance); 32 px copy buttons and segmented options; off-token colours and off-scale spacing. Round 2 re-checks before merge. | The check exists to catch what the builder's own screenshots miss; it did. | Ship and fix later. |
+| F.17 | **After a refusal the server stored (4xx), the console generates a new idempotency key**; after a network error, 5xx, a lost race or "still in progress" it keeps the key. | The backend replays a stored refusal for that key forever, so a corrected request needs a new key; but a timed-out request may have succeeded, so retrying it must reuse the key. Found by the design check: lowering the amount after "not enough balance" failed with a key conflict. | Always new key (unsafe on timeouts); never rotate (the bug). |
+| F.18 | Known limits kept: the stepper drops "Settled" after a refund (no settlement history is stored), and loading skeletons don't match the 375 px card layout. | Fixing the first needs a backend field; the second is cosmetic. | — |
+
+---
+
+## 3. Day 4: integration tests, CI, Docker, docs
 
 | # | Decision | Why | Alternatives considered |
 |---|----------|-----|------------------------|
@@ -50,7 +78,7 @@ Last updated: 2026-11-28 (Day 4 done).
 
 ---
 
-## 3. Day 3: event-driven settlement, resilience, metrics
+## 4. Day 3: event-driven settlement, resilience, metrics
 
 | # | Decision | Why | Alternatives considered |
 |---|----------|-----|------------------------|
@@ -79,7 +107,7 @@ Last updated: 2026-11-28 (Day 4 done).
 
 ---
 
-## 4. Day 2: payments, idempotency, concurrency
+## 5. Day 2: payments, idempotency, concurrency
 
 | # | Decision | Why | Alternatives considered |
 |---|----------|-----|------------------------|
@@ -101,7 +129,7 @@ Last updated: 2026-11-28 (Day 4 done).
 
 ---
 
-## 5. Day 1 (inherited)
+## 6. Day 1 (inherited)
 
 | # | Decision | Note |
 |---|----------|------|
@@ -113,7 +141,7 @@ Last updated: 2026-11-28 (Day 4 done).
 
 ---
 
-## 6. How it was verified
+## 7. How it was verified
 
 ### Day 4
 

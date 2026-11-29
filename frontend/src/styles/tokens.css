@@ -1,0 +1,72 @@
+/* PayLedger tokens. Source of truth: .claude/design.md (Settings → Tokens). */
+:root {
+  color-scheme: light;
+
+  /* colour */
+  --paper: #f4f6fa;
+  --surface: #ffffff;
+  --line: #e2e6ee;
+  --line-strong: #c9d0dc;
+  --control-border: #7a849a; /* 3.75:1 on white: form-control boundary (WCAG 1.4.11) */
+  --ink: #101935;
+  --ink-muted: #56607a; /* 5.8:1 on paper */
+  --ink-faint: #8a93a8; /* disabled text only */
+  --accent: #2b3bff; /* 6.6:1 against white text */
+  --accent-press: #1e2bd6;
+  --accent-wash: #eceeff;
+  --on-accent: #ffffff; /* text and marks on cobalt and other filled surfaces */
+  --on-accent-muted: rgba(255, 255, 255, 0.72);
+  --accent-active: #1722b0; /* primary button pressed */
+  --accent-wash-press: #dfe2ff; /* secondary button pressed */
+  --row-hover: #f8f9ff;
+  --failed-hover: #8f1b12; /* destructive button hover */
+  --skeleton-hi: #f3f5f9;
+  --backdrop: rgba(16, 25, 53, 0.36);
+  --scroll-shadow: rgba(16, 25, 53, 0.2); /* the cut edge of a table that scrolls sideways */
+  --settled: #0b7a4b;
+  --settled-wash: #e2f5eb;
+  --pending: #8a5a00;
+  --pending-wash: #fff1d6;
+  --failed: #b42318;
+  --failed-wash: #fde8e7;
+  --neutral: #3e4a63;
+  --neutral-wash: #eaedf3;
+
+  /* type */
+  --font-display: 'Bricolage Grotesque Variable', 'Schibsted Grotesk Variable', system-ui, sans-serif;
+  --font-ui: 'Schibsted Grotesk Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --t-meta: 13px;
+  --t-body: 15px;
+  --t-lead: 18px;
+  --t-h2: 24px;
+  --t-h1: 36px;
+  --t-money: 56px;
+  --t-hero: 88px;
+
+  /* space: 8-base; --s-half only between an icon and its label */
+  --s-half: 4px;
+  --s1: 8px;
+  --s2: 16px;
+  --s3: 24px;
+  --s4: 32px;
+  --s6: 48px;
+  --s8: 64px;
+
+  /* shape */
+  --r-control: 10px;
+  --r-panel: 16px;
+  --r-slab: 20px;
+  --r-pill: 999px;
+  --target: 40px;
+  --shadow-overlay: 0 16px 40px rgba(16, 25, 53, 0.18);
+
+  /* motion */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --fast: 80ms;
+  --sheet-in: 220ms;
+  --sheet-out: 160ms;
+
+  --content-max: 1200px;
+  --rail-width: 232px;
+}

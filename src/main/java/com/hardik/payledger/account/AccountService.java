@@ -13,11 +13,14 @@ import com.hardik.payledger.ledger.LedgerService;
 import com.hardik.payledger.transaction.TransactionRecord;
 import com.hardik.payledger.transaction.TransactionStatus;
 import com.hardik.payledger.transaction.TransactionType;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class AccountService {
@@ -101,6 +104,26 @@ public class AccountService {
         ));
 
         return AccountResponse.single(getOrThrow(accountId));
+    }
+
+    /**
+     * Every account, newest first. A user appears once, as its USER_AVAILABLE account
+     * carrying both balances; held accounts are not listed separately.
+     */
+    @Transactional(readOnly = true)
+    public List<AccountResponse> listAccounts() {
+        List<Account> all = accountRepository.findAll(
+                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
+        Map<String, Account> heldByOwner = all.stream()
+                .filter(a -> a.getKind() == AccountKind.USER_HELD)
+                .collect(Collectors.toMap(a -> a.getOwnerRef() + "/" + a.getCurrency(), a -> a));
+        return all.stream()
+                .filter(a -> a.getKind() != AccountKind.USER_HELD)
+                .map(a -> a.getKind() == AccountKind.USER_AVAILABLE
+                        && heldByOwner.containsKey(a.getOwnerRef() + "/" + a.getCurrency())
+                        ? AccountResponse.userPair(a, heldByOwner.get(a.getOwnerRef() + "/" + a.getCurrency()))
+                        : AccountResponse.single(a))
+                .toList();
     }
 
     @Transactional(readOnly = true)

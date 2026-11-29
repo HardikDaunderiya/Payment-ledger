@@ -100,6 +100,24 @@ Host ports avoid clashing with local installs and can be changed with `PAYLEDGER
 `PAYLEDGER_KAFKA_PORT` and `PAYLEDGER_APP_PORT`. The app reads `DB_URL`, `DB_USER`, `DB_PASSWORD`,
 `KAFKA_BOOTSTRAP_SERVERS` and `SERVER_PORT`.
 
+## Web console
+
+A React console in [`frontend/`](frontend) makes the guarantees visible:
+
+- **Overview** opens with the ledger equation: money in + available + held + merchants **= ₹0.00**, live from the API.
+- **Payments** lists payments and creates new ones. Each request shows its idempotency key, and **Send again with same key** proves a retry doesn't charge twice.
+- **Payment detail** walks authorize → capture → settle / refund / reverse and draws every ledger posting as debit account → amount → credit account.
+- **Accounts** creates users and merchants, adds test funds, and lists each account's ledger entries.
+- **Resilience lab** makes the issuer fail, races concurrent authorizations against one balance, and follows a test capture to settled, pending or dead-lettered.
+
+```bash
+cd frontend
+npm install
+npm run dev          # http://localhost:5180, talks to the API on :8081 through Vite's proxy
+npm run dev:mock     # http://localhost:5199, no backend needed: an in-browser mock with sample data
+npm test             # unit tests, including the mock backend's ledger rules
+```
+
 ## API
 
 All payment calls require an `Idempotency-Key` header. Full schemas are in Swagger.
@@ -114,6 +132,10 @@ All payment calls require an `Idempotency-Key` header. Full schemas are in Swagg
 | `POST` | `/api/v1/payments/{id}/capture` | Capture (optionally less than authorized) |
 | `POST` | `/api/v1/payments/{id}/refund` | Refund a captured payment (optionally partial) |
 | `POST` | `/api/v1/payments/{id}/reverse` | Void an authorization |
+| `GET` | `/api/v1/payments` | Recent payments, newest first |
+| `GET` | `/api/v1/payments/{id}` | A payment with every ledger posting it caused |
+| `GET` | `/api/v1/accounts` | All accounts (users as available + held pairs) |
+| `GET` | `/api/v1/stats` | Counts by status, volumes, balance by account kind, unbalanced transactions |
 | `GET` | `/api/v1/transactions/{id}` | Any transaction |
 | `GET`/`PUT` | `/api/v1/demo/issuer` | Demo only: stub issuer latency and failure rate |
 | `POST` | `/api/v1/demo/issuer/breaker/reset` | Demo only: reset the circuit breaker |
@@ -183,4 +205,5 @@ src/main/java/com/hardik/payledger/
 src/main/resources/db/migration/   Flyway migrations
 src/test/java/.../it/              Testcontainers integration tests
 scripts/demo.sh                    end-to-end demo
+frontend/                          React web console (live API or in-browser mock)
 ```
