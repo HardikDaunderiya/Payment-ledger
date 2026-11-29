@@ -7,7 +7,7 @@ Newest work first within each section. Status legend:
 - **Made**: decided and built; listed so you can veto it.
 - **Inherited**: already in the code before this log started.
 
-Last updated: 2026-11-28 (Day 3 done).
+Last updated: 2026-11-28 (Day 4 done).
 
 ---
 
@@ -23,11 +23,34 @@ Last updated: 2026-11-28 (Day 3 done).
 | O6 | **Settlement moves no money.** It only changes the payment's status to `SETTLED`. | (a) Add a `MERCHANT_SETTLED`/payout account and post DEBIT merchant, CREDIT payout on settlement. (b) Keep status-only (PRD wording). | Keep for the PRD scope; (a) makes a good interview extension. |
 | O7 | **First fund in a currency can create two clearing accounts** if two funds race (no unique constraint on `EXTERNAL_CLEARING` per currency). Books still balance. | (a) Partial unique index on `(kind, currency) WHERE kind='EXTERNAL_CLEARING'` + seed it in a migration. (b) Ignore. | **(a)**, small migration. |
 | O8 | **Refund racing settlement.** If a refund commits while the issuer call is in flight, the issuer has settled money that was refunded. We keep the payment `REFUNDED` and log a warning. | (a) Reconciliation job / reversal call to the issuer. (b) Block refunds while a settlement is in flight. (c) Accept for the demo. | (c) for now; mention it as a known limit. |
-| O9 | **Git.** The project isn't a git repository yet. | — | `git init` + first commit before Day 4 (CI needs it). |
+| ~~O9~~ | ~~Git.~~ **Resolved (Day 4):** repo set up, history joined with GitHub's initial commit, `bin/` untracked. See D4.13. | — | — |
+| O10 | **CI has never actually run.** The workflow is written and everything it runs passes locally, but nothing has been pushed. | (a) Push `main` + `day-4`, open a PR, watch the first run. (b) Wait. | **(a)** when you're ready; it needs your OK since it publishes to GitHub. |
+| O11 | **Stretch tier not started:** Redis in-flight idempotency lock + per-account velocity limit; k6 load test for a real p99/throughput number. | (a) Do k6 first (gives the resume number; needs `brew install k6`). (b) Redis lock (also fixes O4). (c) Skip. | **(a)** then **(b)**. |
+| O12 | **Image is 627 MB** (Ubuntu-based Temurin JRE). | (a) `eclipse-temurin:21-jre-alpine` or distroless (~200 MB). (b) jlink a custom runtime. (c) Keep. | (c) for now; (a) is a one-line change if size matters. |
 
 ---
 
-## 2. Day 3: event-driven settlement, resilience, metrics
+## 2. Day 4: integration tests, CI, Docker, docs
+
+| # | Decision | Why | Alternatives considered |
+|---|----------|-----|------------------------|
+| D4.1 | **Testcontainers 1.21.4** (overriding Boot 3.3's 1.19.8) with the official **`apache/kafka:3.8.1`** container, same image as compose. | 1.19.8 only supports Confluent Kafka images and an older Docker API that newer Docker Engines reject. Using one Kafka image everywhere avoids "works in compose, not in tests". | `confluentinc/cp-kafka` with 1.19.8 (another ~800 MB image, differs from compose); Testcontainers 2.x (renamed artifacts). |
+| D4.2 | **Two test tasks:** `test` = unit tests (no Docker); `integrationTest` = classes tagged `integration`. `check`/`build` run both. | Keeps the everyday loop fast and Docker-free; CI still runs everything. | One task (every `./gradlew test` needs Docker); separate source set (more Gradle config). |
+| D4.3 | Integration tests run the **whole app on a random port over HTTP** (`TestRestTemplate`), against **one Postgres + one Kafka container shared by all test classes**. | Tests the real wiring: HTTP, validation, idempotency headers, transactions, Kafka. Shared containers keep the suite at ~8s. | MockMvc + embedded Kafka (doesn't test the real broker). |
+| D4.4 | ITs shorten **timings** (no issuer latency, 10 ms retry waits, 100 ms Kafka backoff, 100 ms outbox poll) but keep the **production retry and breaker counts**. ITs set **10 optimistic-lock attempts** (production: 5). | Fast and still tests the real DLT-before-breaker arithmetic. With 10 attempts every racing request ends in success or `INSUFFICIENT_FUNDS`, so the concurrency test can assert *exactly* 10 successes instead of "at most 10". | Production timings (slow); production attempts (flaky exact count). |
+| D4.5 | **Ledger invariants checked after every integration test** across the whole database (each transaction sums to zero, all balances sum to zero, no overdrawn user). | Catches any test, or bug, that leaves the books inconsistent. | Check only in dedicated tests. |
+| D4.6 | Settlement ITs **wait for the consumer to be idle** (outbox empty + consumer-group lag 0) before and after each test. | Otherwise one test's in-flight settlement can hit the issuer after the next test made it fail, skewing the breaker. | Separate app context per test (slow); fixed sleeps (flaky). |
+| D4.7 | **Mutation-checked** the key test: with `@Version` removed from `Account`, the 30-way concurrency test fails (all 30 authorizations succeed on a balance for 10). Restored afterwards. | Proves the test actually detects double-spend, rather than passing by luck. | — |
+| D4.8 | **CI**: one job on pushes to `main` and on pull requests: JDK 21 → `./gradlew build` (unit + Testcontainers ITs, using the runner's Docker) → upload test reports on failure → `docker build`. The image is **built, not pushed**. | Matches the PRD; no registry or secrets needed yet. | Run on every branch push (duplicate runs for PR branches); push the image to GHCR (needs a decision on registry/tags). |
+| D4.9 | **Dockerfile**: multi-stage (Temurin 21 JDK builds with the Gradle wrapper → Temurin 21 JRE runs), **non-root user**, BuildKit cache for Gradle; tests are not run in the image build (CI already ran them). Base tags `21-jdk`/`21-jre` float on patch releases. | Small attack surface, picks up JDK security patches. | Buildpacks (`bootBuildImage`, slower, pulls large builders); pinned digests (reproducible but must be bumped by hand). See O12 for size. |
+| D4.10 | Compose **`app` service behind the `app` profile**: `docker compose up` = Postgres + Kafka for local dev; `docker compose --profile app up --build` = everything in Docker. | The PRD wants one command to bring everything up, but the app normally runs from Gradle/IDE during development; always starting the container would clash on port 8081. | App always in compose. |
+| D4.11 | **Health:** the issuer breaker is registered in `/actuator/health` but **can't mark the app DOWN** (`allow-health-indicator-to-fail: false`). Verified: with the breaker OPEN, health is `UP` with breaker state `OPEN` in the details. | An issuer outage is not the app's fault; a DOWN app would get restarted by an orchestrator for nothing. | Let it fail health (restarts on every issuer outage). |
+| D4.12 | **`scripts/demo.sh`** (bash + curl + jq) walks the PRD demo end to end and restores the issuer when done. README written for GitHub visitors: guarantees table (each claim tied to its test), architecture + lifecycle diagrams (Mermaid), run/test instructions, limitations. | Demo is re-runnable and verified against both the Gradle-run app and the Docker image. | Postman collection. |
+| D4.13 | **Git:** your local repo had an unfinished merge of GitHub's README-only commit (unrelated histories). Committing Day 3 completed it, so `main` now contains `origin/main` and will push as a fast-forward. `bin/` (VS Code build output) is ignored and untracked. Day 4 is on branch `day-4`, uncommitted. **Nothing pushed.** | Fixes the unpushable history without discarding anything. | Force-push over GitHub's commit; rebase (can't replay the merge). |
+
+---
+
+## 3. Day 3: event-driven settlement, resilience, metrics
 
 | # | Decision | Why | Alternatives considered |
 |---|----------|-----|------------------------|
@@ -56,7 +79,7 @@ Last updated: 2026-11-28 (Day 3 done).
 
 ---
 
-## 3. Day 2: payments, idempotency, concurrency
+## 4. Day 2: payments, idempotency, concurrency
 
 | # | Decision | Why | Alternatives considered |
 |---|----------|-----|------------------------|
@@ -78,7 +101,7 @@ Last updated: 2026-11-28 (Day 3 done).
 
 ---
 
-## 4. Day 1 (inherited)
+## 5. Day 1 (inherited)
 
 | # | Decision | Note |
 |---|----------|------|
@@ -90,7 +113,16 @@ Last updated: 2026-11-28 (Day 3 done).
 
 ---
 
-## 5. How it was verified (Day 3)
+## 6. How it was verified
+
+### Day 4
+
+- `./gradlew clean build` (what CI runs): **120 unit + 10 integration tests pass**, ~30s.
+- Integration suite: 5 full runs, 0 failures; mutation check described in D4.7.
+- Docker image built locally; `docker compose --profile app up --build` started the full stack and `scripts/demo.sh` passed against the containerized app.
+- `/actuator/health` checked with the breaker OPEN: app `UP`, breaker `OPEN` in the details.
+
+### Day 3
 
 - **Unit tests:** 120, all passing (`./gradlew test`). New in Day 3: outbox relay, issuer stub, issuer gateway (real Resilience4j breaker/retry), settlement service, listener, logging context, demo controls, payment events and metrics.
 - **End-to-end against the compose stack** (scripts kept outside the repo):
