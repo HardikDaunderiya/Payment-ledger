@@ -681,9 +681,16 @@
     grid-template-areas: 'issuer' 'capture' 'race';
   }
 }
+@media (max-width: 1360px) {
+  .main {
+    padding-left: var(--s4);
+    padding-right: var(--s4);
+  }
+}
 @media (max-width: 900px) {
   .shell {
     grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr; /* the top bar keeps its height; spare height goes to the content (B3) */
   }
   .rail {
     display: none;

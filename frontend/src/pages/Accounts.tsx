@@ -43,7 +43,7 @@ export function Accounts() {
           <span className="meta">Each user has an available balance and a held balance</span>
         </div>
         {accounts.isPending ? (
-          <Skeleton width="100%" height={120} />
+          <Skeleton width="100%" height={200} />
         ) : users.length === 0 ? (
           <EmptyState text="Users pay merchants. Create one, then add test funds." action={<Button variant="primary" onClick={() => setCreating(true)}>Create account</Button>} />
         ) : (

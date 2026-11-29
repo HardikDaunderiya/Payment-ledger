@@ -138,6 +138,9 @@
   .id .icon-btn {
     opacity: 0;
   }
+  .notice .id .icon-btn {
+    opacity: 1;
+  }
   .id:hover .icon-btn,
   .id:focus-within .icon-btn,
   .id .icon-btn[data-copied='true'] {
@@ -619,8 +622,6 @@
 /* A table never bleeds into its neighbour: if it can't fit, it scrolls sideways inside its panel. */
 .table-wrap {
   overflow-x: auto;
-  margin: 0 calc(-1 * var(--s1));
-  padding: 0 var(--s1);
   background:
     linear-gradient(to right, var(--surface) 40%, transparent) left / 32px 100% no-repeat local,
     linear-gradient(to left, var(--surface) 40%, transparent) right / 32px 100% no-repeat local,
