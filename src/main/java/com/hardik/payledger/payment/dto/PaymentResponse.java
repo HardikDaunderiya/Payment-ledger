@@ -20,12 +20,14 @@ public record PaymentResponse(
         long capturedMinor,
         @Schema(description = "Refunded so far, minor units")
         long refundedMinor,
-        String currency
+        String currency,
+        @Schema(description = "When the payment was authorized, epoch seconds UTC")
+        long createdAt
 ) implements IdempotentResult {
 
     public static PaymentResponse of(TransactionRecord payment, long capturedMinor, long refundedMinor) {
         return new PaymentResponse(payment.getId(), payment.getStatus(), payment.getPayerAccountId(),
                 payment.getPayeeAccountId(), payment.getAmountMinor(), capturedMinor, refundedMinor,
-                payment.getCurrency());
+                payment.getCurrency(), payment.getCreatedAt());
     }
 }
