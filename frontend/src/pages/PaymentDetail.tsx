@@ -44,7 +44,7 @@ export function PaymentDetail() {
           {payment ? <IdText value={payment.transactionId} label="Copy payment id" full /> : <Skeleton width={300} height={20} />}
         </div>
         <div className="detail__money">
-          {payment ? <Money paise={payment.amountMinor} size="large" /> : <Skeleton width={260} height={56} />}
+          {payment ? <Money paise={payment.amountMinor} size="large" /> : <Skeleton width={200} height={56} />}
           <span className="detail__badge">{payment ? <StatusBadge status={payment.status} /> : <Skeleton width={110} height={24} />}</span>
         </div>
         <p className="detail__parties">
