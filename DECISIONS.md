@@ -7,7 +7,7 @@ Newest work first within each section. Status legend:
 - **Made**: decided and built; listed so you can veto it.
 - **Inherited**: already in the code before this log started.
 
-Last updated: 2026-11-28 (Day 4 done; web console built).
+Last updated: 2026-11-29 (free-tier deploy prepared: Vercel, Render native image, Neon, Aiven).
 
 ---
 
@@ -16,7 +16,7 @@ Last updated: 2026-11-28 (Day 4 done; web console built).
 | # | Question | Options | Recommendation |
 |---|----------|---------|----------------|
 | O1 | **Nothing re-settles `PENDING_SETTLEMENT` payments.** When the breaker is open, payments are parked there and stay there forever. | (a) Scheduled sweeper re-enqueues an outbox event for pending payments every N seconds. (b) Manual "retry settlement" endpoint. (c) Leave it; it's a demo. | **(a)**. About 40 lines, reuses the outbox, and completes the PRD's "safe to reprocess later" story. Needs a backoff so a long outage doesn't spam. |
-| O2 | **Demo endpoints are always on.** `/api/v1/demo/issuer` (change failure rate, reset breaker) has no auth and runs in every environment. | (a) Only enable under a `demo` Spring profile. (b) Keep as is. | **(a)** before any deploy. Fine locally. |
+| O2 | **Demo endpoints are always on, now on a public site.** `/api/v1/demo/issuer` (change failure rate, reset breaker) has no auth. On the deployed demo, one visitor's failure rate applies to every visitor until someone resets it. | (a) Only enable under a `demo` Spring profile. (b) Keep on; inputs are bounded (latency ≤ 10 s, rate 0–1). (c) Keep on, and restore a healthy issuer automatically after ~10 minutes. | Changed from (a): the Resilience lab is the demo's showcase and needs these endpoints. **(c)** if visitors trip over each other; (b) until then. |
 | O3 | **Idempotency keys never expire.** The `idempotency_keys` table grows forever. | (a) Delete DONE keys older than 24h on a schedule (Stripe's window). (b) Keep forever. | **(a)**, alongside the Stretch Redis work. |
 | O4 | **A key can get stuck `IN_PROGRESS`** if the app crashes between claiming a key and finishing the request. Every retry then gets 409 `IDEMPOTENCY_IN_PROGRESS`. | (a) Redis in-flight lock with TTL (PRD Stretch). (b) Treat IN_PROGRESS rows older than ~60s as abandoned and let the next request take over. | **(b)** is ~15 lines and closes the gap without Redis; **(a)** if you do the Stretch tier anyway. |
 | O5 | **Partial refunds are single-shot.** One refund per payment; a partial refund still moves the payment to `REFUNDED`, so the rest can never be refunded. | (a) Allow several refunds up to the captured total, add `PARTIALLY_REFUNDED` (needs a migration). (b) Keep. | Keep for now (PRD doesn't ask for it). Do (a) if the frontend needs it. |
@@ -27,13 +27,31 @@ Last updated: 2026-11-28 (Day 4 done; web console built).
 | O10 | **CI has never actually run.** The workflow is written and everything it runs passes locally, but nothing has been pushed. | (a) Push `main` + `day-4`, open a PR, watch the first run. (b) Wait. | **(a)** when you're ready; it needs your OK since it publishes to GitHub. |
 | O11 | **Stretch tier not started:** Redis in-flight idempotency lock + per-account velocity limit; k6 load test for a real p99/throughput number. | (a) Do k6 first (gives the resume number; needs `brew install k6`). (b) Redis lock (also fixes O4). (c) Skip. | **(a)** then **(b)**. |
 | O13 | **Typography and colour were picked by me, not you.** You chose the direction (C. Modern fintech) and "Loud"; the design process normally asks you to pick type, then palette. I chose Bricolage Grotesque (display; condensed heavy figures) + Schibsted Grotesk (interface), and cobalt `#2B3BFF` as the one accent. | (a) Keep. (b) Tell me what to change; the tokens live in one file (`frontend/src/styles/tokens.css`) and `.claude/design.md`. | Review the prototype and say what feels off. |
-| O14 | **How the console is served outside dev.** Today: `npm run dev` (Vite, proxies `/api` to :8081). Nothing serves the built console in Docker or production. | (a) Serve `frontend/dist` as Spring Boot static resources (one container, same origin, no CORS). (b) nginx container in compose that proxies `/api`. | **(a)** if you deploy it; it's the smallest moving part. |
+| ~~O14~~ | ~~How the console is served outside dev.~~ **Resolved (deploy):** Vercel serves the build and forwards `/api` to Render. See DP.3. | — | — |
 | O15 | **The lab detects a dead-letter by a counter, not per payment.** "Test capture" compares `payledger_settlement_total{result="dlq"}` before and after; another failing settlement at the same moment could be misattributed. | (a) Endpoint exposing a payment's settlement attempts. (b) Keep (fine for a single-user demo). | (b) for now. |
-| O12 | **Image is 627 MB** (Ubuntu-based Temurin JRE). | (a) `eclipse-temurin:21-jre-alpine` or distroless (~200 MB). (b) jlink a custom runtime. (c) Keep. | (c) for now; (a) is a one-line change if size matters. |
+| O12 | **Image is 627 MB** (Ubuntu-based Temurin JRE). | (a) `eclipse-temurin:21-jre-alpine` or distroless (~200 MB). (b) jlink a custom runtime. (c) Keep. | (c) for now; (a) is a one-line change if size matters. The hosted deploy uses the native image instead. |
+| O16 | **The public API has no rate limit.** Anyone can script writes, and Neon's free storage cap means a loop could fill the database, after which every write fails. | (a) Per-IP limit on POSTs (in-memory token bucket, ~60/min). (b) Nightly reset of demo data. (c) Wait until it happens. | **(c)** for a portfolio demo, with (a) ready if it does: about 40 lines. |
+| O17 | **The TLS paths to Neon and Aiven are untested until the accounts exist.** CI's native smoke test uses plain-text Postgres and Kafka. Native hints are registered for both TLS factories (`LibPQFactory`, `DefaultSslEngineFactory`). | (a) Treat the first Render deploy as the test and read its log. (b) Add TLS listeners to the CI smoke test. | **(a)**; (b) only if the first deploy shows a gap. |
 
 ---
 
-## 2. Web console (`frontend/`)
+## 2. Deploy on free tiers (`render.yaml`, `Dockerfile.native`, `frontend/vercel.json`, `docs/DEPLOY.md`)
+
+| # | Decision | Why | Alternatives considered |
+|---|----------|-----|------------------------|
+| DP.1 | **Console on Vercel, API on Render, Postgres on Neon, Kafka on Aiven.** | All four are free without a credit card. Vercel can't run the API: it needs a long-running process for the outbox relay, the Kafka consumer and scheduled jobs. | Oracle Always Free VM (needs a card; now 2 OCPU / 12 GB). Koyeb (now needs a card). Render's own Postgres (deleted after 30 days). Fly.io (no free plan). |
+| DP.2 | **The API runs as a GraalVM native image.** You chose this. | Render's free plan gives 0.1 CPU. Locally under the same limit (`--cpus=0.1 --memory=512m`), the JVM image needed 10 minutes to reach Tomcat and had not started after 13. The native image started in 29.6 s using 116 MB, and `scripts/demo.sh` passed against it in 9 s. | JVM image as is (multi-minute cold starts). Oracle VM. Class data sharing (roughly halves JVM startup; still minutes). |
+| DP.3 | **Vercel forwards `/api/*` and `/actuator/prometheus` to Render** (`frontend/vercel.json`). | Same origin, so no CORS and the `Idempotent-Replayed` header stays readable. Vercel waits up to 120 s for a proxied answer, which covers Render's ~1 minute wake-up. | Serve the console from Spring Boot (couples the deploys and loses Vercel's CDN). Call Render directly with CORS (more config, a second origin). |
+| DP.4 | **CI compiles, smoke-tests and publishes the image; Render runs the published image.** The `native` job runs `scripts/demo.sh` against the binary, pushes `ghcr.io/hardikdaunderiya/payledger-api:<sha>` on `main`, then calls Render's deploy hook with that exact tag. | A native compile needs ~6 GB and minutes of CPU: free on GitHub's runners for a public repo, uncertain on Render's builders. The smoke test catches types the native image can't reflect on, which the JVM tests can't. | Render building `Dockerfile.native` itself. Deploying `:latest` (Render might not pull a changed tag). |
+| DP.5 | **Native hints in `NativeHints`.** Jackson binding for the outbox event, the idempotency-replayed response and the error body; reflection for the exception named in Resilience4j's YAML and the two TLS factories. Hibernate's arrays of entity field types (`UUID[]`, enum arrays) are in a hand-written `reflect-config.json`: they need GraalVM's `unsafeAllocated`, which Spring 6.1's hint API lacks. `processTestAot` is off. | These are reached only by reflection or JSON, so Spring's AOT step can't see them. Test AOT can't handle `@MockBean`, and tests run on the JVM. | Relying on the GraalVM metadata repository alone. |
+| DP.6 | **Topic creation became a runtime switch** (`KAFKA_CREATE_TOPICS`, via `KafkaAdmin.setAutoCreate`); partitions are configurable (`KAFKA_TOPIC_PARTITIONS`, 2 on Aiven). | Aiven's free plan allows 2 partitions per topic, and topics are created in its console. A `@ConditionalOnProperty` would be frozen when the native image is compiled. | Keep 3 partitions (rejected by Aiven's free plan). |
+| DP.7 | **Kafka TLS with Aiven's client certificate, as PEM text in env vars** (Spring Boot's `spring.kafka.ssl.*` PEM support). | No keystore files to build or mount; Render's dashboard takes multi-line values. Client certificates are Aiven's default. | SASL/SCRAM (may need settings the free plan restricts). Render secret files plus a keystore. |
+| DP.8 | **Render's health check is `/actuator/health/liveness`**; component details are hidden on the hosted API (`HEALTH_SHOW_DETAILS=never`). The port comes from Render's `PORT`. | Liveness doesn't include Postgres or Kafka, so an outage there doesn't get the app restarted in a loop. Health is public on the internet. | `/actuator/health` (restarts on a Kafka blip). |
+| DP.9 | **The console explains the cold start.** A "Waking the API" toast appears once any request has waited 5 s; on the hosted build, network errors and 502/503/504 say the API is still starting instead of "start it on port 8081". | The first visit after 15 idle minutes otherwise shows skeletons for a minute with no reason given. The toast is fixed to the viewport, so it moves no content (rule B3). | A banner above the page (shifts the layout). Nothing. |
+| DP.10 | **Render and Neon in Singapore.** | The demo is in rupees; Singapore is the closest region both offer. Keep the API and database in one region: every request makes several queries. | US or EU regions (move both together if visitors are elsewhere). |
+| DP.11 | **Commits use your personal Gmail from now on** (repo-local `user.email`), at your request. | Your global git email is your work address. The 9 commits already on `main` keep it: rewriting them needs a force-push to `main`, and PRs #1–#3 would still show the originals. | Rewriting history (ask if you want it anyway). GitHub's noreply address. |
+
+## 3. Web console (`frontend/`)
 
 | # | Decision | Why | Alternatives considered |
 |---|----------|-----|------------------------|
@@ -58,7 +76,7 @@ Last updated: 2026-11-28 (Day 4 done; web console built).
 
 ---
 
-## 3. Day 4: integration tests, CI, Docker, docs
+## 4. Day 4: integration tests, CI, Docker, docs
 
 | # | Decision | Why | Alternatives considered |
 |---|----------|-----|------------------------|
@@ -78,7 +96,7 @@ Last updated: 2026-11-28 (Day 4 done; web console built).
 
 ---
 
-## 4. Day 3: event-driven settlement, resilience, metrics
+## 5. Day 3: event-driven settlement, resilience, metrics
 
 | # | Decision | Why | Alternatives considered |
 |---|----------|-----|------------------------|
@@ -107,7 +125,7 @@ Last updated: 2026-11-28 (Day 4 done; web console built).
 
 ---
 
-## 5. Day 2: payments, idempotency, concurrency
+## 6. Day 2: payments, idempotency, concurrency
 
 | # | Decision | Why | Alternatives considered |
 |---|----------|-----|------------------------|
@@ -129,7 +147,7 @@ Last updated: 2026-11-28 (Day 4 done; web console built).
 
 ---
 
-## 6. Day 1 (inherited)
+## 7. Day 1 (inherited)
 
 | # | Decision | Note |
 |---|----------|------|
@@ -141,7 +159,13 @@ Last updated: 2026-11-28 (Day 4 done; web console built).
 
 ---
 
-## 7. How it was verified
+## 8. How it was verified
+
+### Deploy (2026-11-29)
+- JVM image under Render's free limits (`docker run --cpus=0.1 --memory=512m`): Tomcat initialised after ~10 minutes; not started after 13; stopped.
+- Native image (`Dockerfile.native`, built locally on arm64: 6 m 34 s, peak 6.15 GB) under the same limits: first run failed on `UUID[]` (Hibernate), fixed with the array hints; then started in 29.6 s at 116 MB. `scripts/demo.sh` passed against it (replay, settlement via Kafka, 10/10 race split, dead-letter, breaker open, metrics); `/v3/api-docs` and Swagger UI answered 200; health hid details.
+- Not tested yet: TLS to Neon and Aiven (O17), the amd64 build (CI builds it), Render and Vercel themselves.
+- Console: "Waking the API" toast measured at 1512 and 375 px with API responses held for 12 s: appears after 5 s, clears when they answer, moves no content, no horizontal overflow. 28 frontend tests; 120 unit and 16 integration tests pass.
 
 ### Day 4
 

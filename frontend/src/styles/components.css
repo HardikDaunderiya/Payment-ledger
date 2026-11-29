@@ -593,6 +593,18 @@
 .notice--info .notice__title {
   color: var(--ink);
 }
+/* Overlay, so it carries the overlay shadow; empty (and invisible) until a request is slow. */
+.wake-toast {
+  position: fixed;
+  z-index: 35;
+  right: var(--s2);
+  bottom: var(--s2);
+  width: min(400px, calc(100vw - 2 * var(--s2)));
+  pointer-events: none;
+}
+.wake-toast .notice {
+  box-shadow: var(--shadow-overlay);
+}
 .notice__row {
   display: flex;
   flex-wrap: wrap;

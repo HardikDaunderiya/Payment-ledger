@@ -1,0 +1,54 @@
+# Render Blueprint for the PayLedger API (free plan). Steps: docs/DEPLOY.md.
+# Render runs the native image CI publishes (Dockerfile.native); CI calls the service's
+# deploy hook after each green build of main. Postgres is on Neon and Kafka on Aiven; their
+# credentials are entered in the Render dashboard (sync: false), never committed here.
+services:
+  - type: web
+    name: payledger-api
+    runtime: image
+    image:
+      url: ghcr.io/hardikdaunderiya/payledger-api:latest
+    plan: free
+    # Same region as the Neon database (AWS ap-southeast-1) to keep query latency low.
+    region: singapore
+    healthCheckPath: /actuator/health/liveness
+    envVars:
+      # Neon: jdbc:postgresql://<host>/<database>?sslmode=require (the direct host, not -pooler)
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_POOL_SIZE
+        value: "5"
+
+      # Aiven Kafka, client-certificate authentication. Paste each file's full PEM text.
+      - key: KAFKA_BOOTSTRAP_SERVERS
+        sync: false
+      - key: SPRING_KAFKA_SECURITY_PROTOCOL
+        value: SSL
+      - key: SPRING_KAFKA_SSL_KEY_STORE_TYPE
+        value: PEM
+      - key: SPRING_KAFKA_SSL_TRUST_STORE_TYPE
+        value: PEM
+      # service.cert
+      - key: SPRING_KAFKA_SSL_KEY_STORE_CERTIFICATE_CHAIN
+        sync: false
+      # service.key
+      - key: SPRING_KAFKA_SSL_KEY_STORE_KEY
+        sync: false
+      # ca.pem
+      - key: SPRING_KAFKA_SSL_TRUST_STORE_CERTIFICATES
+        sync: false
+      # Aiven's free tier allows 2 partitions per topic, and the topics are created in its console.
+      - key: KAFKA_TOPIC_PARTITIONS
+        value: "2"
+      - key: KAFKA_CREATE_TOPICS
+        value: "false"
+
+      - key: LOGGING_LEVEL_COM_HARDIK_PAYLEDGER
+        value: INFO
+      # Health is public on the internet; keep component details out of it.
+      - key: HEALTH_SHOW_DETAILS
+        value: never
