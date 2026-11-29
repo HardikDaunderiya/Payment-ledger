@@ -4,7 +4,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://payledger-api.onrender.com/api/:path*" },
-    { "source": "/actuator/prometheus", "destination": "https://payledger-api.onrender.com/actuator/prometheus" }
+    { "source": "/api/:path*", "destination": "https://payledger-api-jazp.onrender.com/api/:path*" },
+    { "source": "/actuator/prometheus", "destination": "https://payledger-api-jazp.onrender.com/actuator/prometheus" }
   ]
 }
