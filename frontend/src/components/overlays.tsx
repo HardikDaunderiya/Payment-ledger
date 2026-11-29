@@ -136,7 +136,17 @@ export function Sheet({
               <strong>Discard this form?</strong> What you entered will be lost.
             </span>
             <span style={{ display: 'flex', gap: 8 }}>
-              <Button onClick={() => setConfirmDiscard(false)}>Keep editing</Button>
+              <Button
+                onClick={() => {
+                  setConfirmDiscard(false)
+                  // the bar's buttons are about to unmount; put focus back on the form
+                  requestAnimationFrame(() =>
+                    (panel.current?.querySelector<HTMLElement>('input, select, textarea') ?? panel.current)?.focus(),
+                  )
+                }}
+              >
+                Keep editing
+              </Button>
               <Button variant="danger" onClick={finishClose}>
                 Discard changes
               </Button>

@@ -201,8 +201,8 @@ function NewPaymentSheet({ open, onClose }: { open: boolean; onClose: () => void
                         : 'A different payment came back'}
                     </span>
                     <span>
-                      Response header Idempotent-Replayed: {String(replay.replayed)}. Available balance still{' '}
-                      {formatInr(replay.available)}.
+                      Payment <IdText value={replay.payment.transactionId} label="Copy returned payment id" />, response header
+                      Idempotent-Replayed: {String(replay.replayed)}. Available balance still {formatInr(replay.available)}.
                     </span>
                   </div>
                 )}

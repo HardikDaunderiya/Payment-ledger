@@ -28,6 +28,12 @@ export function PageHeader({ title, children }: { title: string; children?: Reac
   )
 }
 
+/** "28 Nov 2026, 14:32" may wrap only after the comma, never inside the date. */
+const wrapAfterComma = (date: string) => {
+  const [day, time] = date.split(', ')
+  return time ? `${day.replace(/ /g, '\u00a0')}, ${time}` : date
+}
+
 /** Payments table. Row click opens the payment; the copy button sits outside that target. */
 export function PaymentsTable({
   payments,
@@ -108,7 +114,7 @@ export function PaymentsTable({
             )}
             {!compact && (
               <td data-label="Authorized" className="date-cell">
-                {formatDate(p.createdAt)}
+                {wrapAfterComma(formatDate(p.createdAt))}
               </td>
             )}
           </tr>

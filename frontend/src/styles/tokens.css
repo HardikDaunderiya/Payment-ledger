@@ -22,6 +22,7 @@
   --failed-hover: #8f1b12; /* destructive button hover */
   --skeleton-hi: #f3f5f9;
   --backdrop: rgba(16, 25, 53, 0.36);
+  --scroll-shadow: rgba(16, 25, 53, 0.2); /* the cut edge of a table that scrolls sideways */
   --settled: #0b7a4b;
   --settled-wash: #e2f5eb;
   --pending: #8a5a00;

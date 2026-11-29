@@ -307,6 +307,7 @@ function RacePanel() {
   const [result, setResult] = useState<{ user: Account; ok: number; each: number; balance: number } | null>(null)
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState<ErrorCopy | null>(null)
+  const resultArea = useRef<HTMLDivElement>(null)
 
   const n = Number(count)
   const nValid = Number.isInteger(n) && n >= 1 && n <= 50
@@ -321,6 +322,9 @@ function RacePanel() {
     if (!nValid) next.count = 'Enter a whole number from 1 to 50'
     setErrors(next)
     if (!b.ok || !e.ok || !nValid) return
+    // Hold the result area at its current height while the next run replaces it, so nothing jumps (B3).
+    const area = resultArea.current
+    if (area) area.style.minHeight = `${Math.max(area.offsetHeight, 360)}px`
     setPending(true)
     setFailure(null)
     setResult(null)
@@ -380,7 +384,7 @@ function RacePanel() {
         {nValid ? `Fire ${n} authorizations` : 'Fire authorizations'}
       </Button>
 
-      <div className="race-result" aria-live="polite">
+      <div className="race-result" aria-live="polite" ref={resultArea}>
         {attempts.length > 0 && (
           <>
             <p className="race-progress num">

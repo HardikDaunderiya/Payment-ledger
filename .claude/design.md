@@ -15,7 +15,8 @@ Colour (one accent; status colours appear only inside status badges):
 - paper `#F4F6FA` (page), surface `#FFFFFF`, line `#E2E6EE`, line-strong `#C9D0DC`
 - ink `#101935` (text, deep navy), ink-muted `#56607A` (secondary text, placeholders), ink-faint `#8A93A8` (disabled text only)
 - accent cobalt `#2B3BFF` (primary actions, flow rails, the balance slab, focus ring on light surfaces), accent-press `#1E2BD6`, accent-active `#1722B0` (pressed), accent-wash `#ECEEFF`, accent-wash-press `#DFE2FF`
-- interaction and surface helpers: row-hover `#F8F9FF`, skeleton-hi `#F3F5F9`, backdrop `rgba(16,25,53,.36)`, failed-hover `#8F1B12`, control-border `#7A849A` (3.75:1, form-control boundaries)
+- interaction and surface helpers: row-hover `#F8F9FF`, skeleton-hi `#F3F5F9`, backdrop `rgba(16,25,53,.36)`, scroll-shadow `rgba(16,25,53,.2)` (cut edge of a sideways-scrolling table), failed-hover `#8F1B12`, control-border `#7A849A` (3.75:1, form-control boundaries)
+- on-accent `#FFFFFF` (text and marks on cobalt and other filled surfaces), on-accent-muted `rgba(255,255,255,.72)` (the "=" on the balance band)
 - focus ring on cobalt fills: `#FFFFFF` inner + ink outer
 - status: settled `#0B7A4B` on `#E2F5EB`; pending `#8A5A00` on `#FFF1D6`; failed `#B42318` on `#FDE8E7`; neutral (reversed, refunded) `#3E4A63` on `#EAEDF3`; authorized/captured use ink on accent-wash
 - status colours appear only where they state a status or a consequence: badges, the "Balanced" check (settled green), the pending stepper dot (pending amber), and destructive confirmations (failed red on Refund / Reverse confirm buttons and the discard bar). Never as decoration or a second accent.
@@ -48,7 +49,7 @@ Copy controls: an icon button 8 px after the ID or key it copies; visible on hov
 ## Rejected — do not suggest again
 
 ## In progress
-All five screens built and wired (live API and mock). Design check round 1: FIX-FIRST (equation overflow, size-shifting slots, test capture ignoring pause, four missing brief items, key not rotated after a refusal); all fixed. Round 2 (after fixes) running; on SHOW: merge PR #2, publish the prototype.
+All five screens built and wired (live API and mock). Design check round 1: FIX-FIRST (equation overflow, size-shifting slots, test capture ignoring pause, four missing brief items, key not rotated after a refusal); all fixed. Round 2: FIX-FIRST (Payments page overflow from the new Refunded column, progress panel height while polling, wrapping error message); fixed. Round 3: FIX-FIRST (race result collapsing when fired again at <= 480 px); fixed with a never-shrinking result area. Round 4 (focused) running; on SHOW: merge PR #2, publish the prototype.
 Known, not changed: the stepper shows Authorized → Captured → Refunded after a refund, dropping Settled (settlement history isn't recorded); skeletons are simpler than the 375 px card layout.
 
 ## Project pitfalls
