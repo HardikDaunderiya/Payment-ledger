@@ -278,6 +278,7 @@
   box-shadow: none;
 }
 .money-input {
+  cursor: text;
   display: flex;
   align-items: center;
   min-height: var(--target);
