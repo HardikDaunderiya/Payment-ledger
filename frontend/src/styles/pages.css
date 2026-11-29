@@ -6,6 +6,12 @@
 }
 .skip {
   min-height: var(--target);
+  padding: 0 var(--s2);
+  border: 1px solid var(--control-border);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
   position: absolute;
   left: var(--s2);
   top: -100px;

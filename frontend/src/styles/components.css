@@ -624,8 +624,8 @@
   background:
     linear-gradient(to right, var(--surface) 40%, transparent) left / 32px 100% no-repeat local,
     linear-gradient(to left, var(--surface) 40%, transparent) right / 32px 100% no-repeat local,
-    radial-gradient(farthest-side at 0 50%, rgba(16, 25, 53, 0.2), transparent) left / 12px 100% no-repeat scroll,
-    radial-gradient(farthest-side at 100% 50%, rgba(16, 25, 53, 0.2), transparent) right / 12px 100% no-repeat scroll;
+    radial-gradient(farthest-side at 0 50%, var(--scroll-shadow), transparent) left / 12px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--scroll-shadow), transparent) right / 12px 100% no-repeat scroll;
 }
 .table {
   width: 100%;
@@ -693,6 +693,9 @@
     gap: var(--s-half) var(--s2);
     padding: var(--s2) 0;
     border-top: 1px solid var(--line);
+  }
+  .table--stack tbody tr:first-child {
+    border-top: 0;
   }
   .table--stack td {
     display: flex;
