@@ -23,7 +23,9 @@ function NotFound() {
     <div className="page">
       <h1>Page not found</h1>
       <p className="muted">This address isn't part of the console.</p>
-      <Link to="/">Overview</Link>
+      <Link className="place-link" to="/">
+        Overview
+      </Link>
     </div>
   )
 }
