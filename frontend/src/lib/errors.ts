@@ -1,0 +1,59 @@
+import { ApiError, type TransactionStatus } from '../api/types'
+
+export interface ErrorCopy {
+  /** What happened. */
+  title: string
+  /** What to do next. */
+  body: string
+  /** The API code, shown as secondary detail. */
+  code: string
+}
+
+const statusWords: Record<TransactionStatus, string> = {
+  AUTHORIZED: 'authorized',
+  CAPTURED: 'captured',
+  SETTLED: 'settled',
+  PENDING_SETTLEMENT: 'pending settlement',
+  REVERSED: 'reversed',
+  REFUNDED: 'refunded',
+  FAILED: 'failed',
+}
+
+/** Copy for an error, written from the next move. `context.status` is the payment's status when known. */
+export function describeError(error: unknown, context: { status?: TransactionStatus } = {}): ErrorCopy {
+  const e = error instanceof ApiError ? error : new ApiError(0, 'UNKNOWN', String(error))
+  const copy = (title: string, body: string): ErrorCopy => ({ title, body, code: e.code })
+  switch (e.code) {
+    case 'INSUFFICIENT_FUNDS':
+      return copy('Not enough available balance', 'Fund the user or lower the amount')
+    case 'INVALID_STATE':
+      return copy(
+        'This step no longer applies',
+        context.status
+          ? `This payment is ${statusWords[context.status]}. Reload to see what it can do next.`
+          : 'The payment moved on. Reload to see what it can do next.',
+      )
+    case 'IDEMPOTENCY_CONFLICT':
+      return copy('This key was used for a different request', 'Generate a new idempotency key and send again')
+    case 'IDEMPOTENCY_IN_PROGRESS':
+      return copy('The first request with this key is still running', 'Send again in a moment to get its result')
+    case 'CONCURRENT_MODIFICATION':
+      return copy('The payment changed while this was sent', 'Reload and try again')
+    case 'CURRENCY_MISMATCH':
+      return copy('The accounts use different currencies', 'Pick a user and merchant in the same currency')
+    case 'ACCOUNT_ALREADY_EXISTS':
+      return copy('That owner reference is taken', 'Use a different owner reference')
+    case 'ACCOUNT_NOT_FOUND':
+    case 'TRANSACTION_NOT_FOUND':
+    case 'NOT_FOUND':
+      return copy('Not found', 'It may belong to a different database. Go back to the list and pick again.')
+    case 'VALIDATION_FAILED':
+      return copy('Check the highlighted field', e.message)
+    case 'NETWORK':
+      return copy('Sorry, PayLedger is not reachable', 'Start the API on port 8081, then try again')
+    default:
+      return e.status >= 500
+        ? copy('Sorry, something failed on the server', 'Try again. If it keeps failing, check the API log.')
+        : copy('The request was refused', e.message)
+  }
+}
