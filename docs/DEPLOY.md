@@ -13,6 +13,7 @@ browser ──> Vercel: the console (static React build)
 
 GitHub Actions, on every green build of main:
   compile the native image ─> smoke-test it ─> push to ghcr.io ─> call Render's deploy hook
+  ─> wait until the live API reports the new commit
 ```
 
 The API is a native image because Render's free plan gives it a tenth of a CPU. In a local test
@@ -96,10 +97,16 @@ visibility to **Public** so Render can pull it.
 3. When the deploy finishes, open `https://<service>.onrender.com/actuator/health/liveness`; it
    should answer `{"status":"UP"}`. Swagger UI is at `/swagger-ui.html`.
 4. If the service URL isn't `https://payledger-api.onrender.com` (Render adds a suffix when the
-   name is taken), change both destinations in `frontend/vercel.json` to the real one.
+   name is taken), put the real one in `frontend/vercel.json` (both destinations),
+   `.github/workflows/keep-warm.yml` and the `API_URL` of the deploy check in
+   `.github/workflows/ci.yml`.
 5. In the service's **Settings → Deploy Hook**, copy the URL. In GitHub, add it as the
    repository secret `RENDER_DEPLOY_HOOK_URL` (**Settings → Secrets and variables → Actions**).
-   From then on every green build of `main` deploys the image it just tested.
+   From then on every green build of `main` deploys the image it just tested, then asks the
+   API's `/actuator/info` for its commit until Render is running the new one. Those requests
+   also wake a sleeping service: Render doesn't boot the new instance of a free service that's
+   asleep until a request arrives, so without them a deploy can wait for the next visitor. The
+   build fails if the new commit isn't live within 15 minutes.
 
 ### 5. Vercel (the console)
 

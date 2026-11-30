@@ -65,6 +65,15 @@ management:
   health:
     circuitbreakers:
       enabled: true
+  info:
+    env:
+      enabled: true
+
+# /actuator/info reports the commit the running image was built from (Dockerfile.native sets
+# APP_COMMIT), so CI can tell when Render has switched to a new deploy.
+info:
+  app:
+    commit: ${APP_COMMIT:local}
 
 resilience4j:
   # Sized so a failing event first exhausts its retries into the dead-letter topic
