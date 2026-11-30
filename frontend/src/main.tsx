@@ -12,6 +12,7 @@ import { createHashRouter, createMemoryRouter, Link, RouterProvider, type RouteO
 import { routesInMemory } from './api'
 import { AppShell } from './app/AppShell'
 import { LiveProvider } from './app/live'
+import { queryRetry, queryRetryDelay } from './lib/errors'
 import { AccountDetail, Accounts } from './pages/Accounts'
 import { Lab } from './pages/Lab'
 import { Overview } from './pages/Overview'
@@ -50,7 +51,15 @@ const routes: RouteObject[] = [
 const router = routesInMemory ? createMemoryRouter(routes) : createHashRouter(routes)
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 500 } },
+  defaultOptions: {
+    queries: {
+      // Hosted: keep retrying while the free API wakes (502s); otherwise one retry.
+      retry: (failureCount, error) => queryRetry(failureCount, error),
+      retryDelay: (failureCount, error) => queryRetryDelay(failureCount, error),
+      refetchOnWindowFocus: false,
+      staleTime: 500,
+    },
+  },
 })
 
 createRoot(document.getElementById('root')!).render(

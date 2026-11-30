@@ -4,6 +4,8 @@ import { useSyncExternalStore } from 'react'
 export const SLOW_AFTER_MS = 5000
 
 let slowCount = 0
+/** The hosted API answered as if it were still starting (502/503/504, or no answer at all). */
+let waking = false
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((listener) => listener())
 
@@ -14,8 +16,15 @@ const subscribe = (listener: () => void) => {
   }
 }
 
-/** Whether any request has been waiting longer than SLOW_AFTER_MS. */
-export const anySlow = () => slowCount > 0
+/** Whether the API looks asleep: a request has waited past SLOW_AFTER_MS, or it answered "starting". */
+export const anySlow = () => slowCount > 0 || waking
+
+/** Render answers 502 while a sleeping free instance boots; the next successful answer clears it. */
+export function markWaking(isWaking: boolean) {
+  if (waking === isWaking) return
+  waking = isWaking
+  emit()
+}
 
 /** Waits for `request`, counting it as slow from SLOW_AFTER_MS until it settles. */
 export async function trackSlow<T>(request: Promise<T>, afterMs = SLOW_AFTER_MS): Promise<T> {

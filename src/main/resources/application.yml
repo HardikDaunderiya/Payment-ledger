@@ -15,6 +15,10 @@ spring:
     hikari:
       # Free hosted Postgres (Neon) caps connections; the hosted deploy sets 5.
       maximum-pool-size: ${DB_POOL_SIZE:10}
+      # Hosted: 0 idle connections after 60 s, so an idle app lets Neon's compute scale to zero.
+      # Unset here, Hikari keeps the pool full (its default), as before.
+      minimum-idle: ${DB_MIN_IDLE:${DB_POOL_SIZE:10}}
+      idle-timeout: ${DB_IDLE_TIMEOUT_MS:600000}
 
   jpa:
     hibernate:
@@ -103,6 +107,8 @@ payledger:
     settlement-retries: 2
   outbox:
     poll-interval-ms: 500
+    # Ceiling for the idle back-off (see OutboxRelay). Equal to the interval = no back-off.
+    max-idle-poll-ms: ${OUTBOX_MAX_IDLE_POLL_MS:500}
     batch-size: 100
   issuer:
     # Stub issuer behaviour; also changeable at runtime via PUT /api/v1/demo/issuer.

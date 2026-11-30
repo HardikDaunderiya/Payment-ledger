@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../api/types'
-import { describeError, keyIsSpent } from './errors'
+import { describeError, keyIsSpent, queryRetry, queryRetryDelay } from './errors'
 
 describe('describeError', () => {
   it('starts from the next move for a business error', () => {
@@ -31,6 +31,24 @@ describe('describeError', () => {
   it('apologises only when the product is at fault', () => {
     expect(describeError(new ApiError(0, 'NETWORK', 'x')).title).toBe('Sorry, PayLedger is not reachable')
     expect(describeError(new ApiError(422, 'INSUFFICIENT_FUNDS', 'x')).title).not.toMatch(/sorry/i)
+  })
+})
+
+describe('queryRetry', () => {
+  it('keeps retrying a waking hosted API for two minutes, every 5 s', () => {
+    const bad = new ApiError(502, 'HTTP_502', 'x')
+    expect(queryRetry(0, bad, true)).toBe(true)
+    expect(queryRetry(23, bad, true)).toBe(true)
+    expect(queryRetry(24, bad, true)).toBe(false)
+    expect(queryRetryDelay(3, bad, true)).toBe(5000)
+    expect(queryRetry(5, new ApiError(0, 'NETWORK', 'x'), true)).toBe(true)
+  })
+
+  it('retries once otherwise: locally, and for real failures on the hosted API', () => {
+    expect(queryRetry(0, new ApiError(502, 'HTTP_502', 'x'), false)).toBe(true)
+    expect(queryRetry(1, new ApiError(502, 'HTTP_502', 'x'), false)).toBe(false)
+    expect(queryRetry(1, new ApiError(500, 'INTERNAL_ERROR', 'x'), true)).toBe(false)
+    expect(queryRetry(1, new ApiError(404, 'NOT_FOUND', 'x'), true)).toBe(false)
   })
 })
 

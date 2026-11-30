@@ -47,6 +47,16 @@ services:
       - key: KAFKA_CREATE_TOPICS
         value: "false"
 
+      # Let Neon's free compute scale to zero while the API idles (it's kept awake by
+      # .github/workflows/keep-warm.yml): the outbox backs off to one query per 30 minutes,
+      # and idle database connections close after 60 seconds.
+      - key: OUTBOX_MAX_IDLE_POLL_MS
+        value: "1800000"
+      - key: DB_MIN_IDLE
+        value: "0"
+      - key: DB_IDLE_TIMEOUT_MS
+        value: "60000"
+
       - key: LOGGING_LEVEL_COM_HARDIK_PAYLEDGER
         value: INFO
       # Health is public on the internet; keep component details out of it.
