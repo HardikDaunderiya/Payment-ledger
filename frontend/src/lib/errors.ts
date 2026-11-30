@@ -23,6 +23,24 @@ const statusWords: Record<TransactionStatus, string> = {
 /** Statuses Vercel's proxy and Render answer with while the free instance is still starting. */
 const STARTING_STATUSES = [502, 503, 504]
 
+/** Whether an error means "the hosted API is still waking up" rather than a real failure. */
+export function isStarting(error: unknown, hosted: boolean = hostedApi): boolean {
+  return hosted && error instanceof ApiError && (error.code === 'NETWORK' || STARTING_STATUSES.includes(error.status))
+}
+
+/** Waking retries: every 5 s for 2 minutes, which covers Render's cold start and Vercel's 120 s proxy limit. */
+const WAKING_RETRY_MS = 5000
+const WAKING_RETRIES = 24
+
+/** Query retry policy: keep polling a waking hosted API; otherwise retry once, as before. */
+export function queryRetry(failureCount: number, error: unknown, hosted: boolean = hostedApi): boolean {
+  return isStarting(error, hosted) ? failureCount < WAKING_RETRIES : failureCount < 1
+}
+
+export function queryRetryDelay(failureCount: number, error: unknown, hosted: boolean = hostedApi): number {
+  return isStarting(error, hosted) ? WAKING_RETRY_MS : Math.min(1000 * 2 ** failureCount, 30_000)
+}
+
 /**
  * Copy for an error, written from the next move. `context.status` is the payment's status when
  * known; `context.hosted` says the API is the free hosted one (defaults to this build's setting).
@@ -33,8 +51,7 @@ export function describeError(
 ): ErrorCopy {
   const e = error instanceof ApiError ? error : new ApiError(0, 'UNKNOWN', String(error))
   const copy = (title: string, body: string): ErrorCopy => ({ title, body, code: e.code })
-  const hosted = context.hosted ?? hostedApi
-  if (hosted && (e.code === 'NETWORK' || STARTING_STATUSES.includes(e.status))) {
+  if (isStarting(e, context.hosted ?? hostedApi)) {
     return copy(
       'The API is still starting',
       'The free server sleeps when nobody uses it and can take a minute or two to wake. Try again in a moment.',

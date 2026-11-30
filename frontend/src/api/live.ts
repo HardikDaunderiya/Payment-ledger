@@ -9,7 +9,10 @@ import {
   type Result,
   type Stats,
 } from './types'
-import { trackSlow } from './slow'
+import { hostedApi } from './env'
+import { markWaking, trackSlow } from './slow'
+
+const STARTING_STATUSES = [502, 503, 504]
 
 /**
  * Talks to the Spring Boot API. In dev, Vite proxies /api and /actuator to :8081; on Vercel, its
@@ -30,8 +33,10 @@ export function createLiveApi(base = ''): PayLedgerApi {
         }),
       )
     } catch {
+      if (hostedApi) markWaking(true)
       throw new ApiError(0, 'NETWORK', 'The PayLedger API did not answer')
     }
+    if (hostedApi) markWaking(STARTING_STATUSES.includes(response.status))
     if (!response.ok) {
       let code = `HTTP_${response.status}`
       let message = response.statusText || 'Request failed'
@@ -71,12 +76,17 @@ export function createLiveApi(base = ''): PayLedgerApi {
       (await call<IssuerSettings>('PUT', '/demo/issuer', { latencyMs, failureRate })).data,
     resetBreaker: async () => (await call<IssuerSettings>('POST', '/demo/issuer/breaker/reset')).data,
     settlementCounters: async () => {
-      let text: string
+      let response: Response
       try {
-        text = await (await trackSlow(fetch(`${base}/actuator/prometheus`))).text()
+        response = await trackSlow(fetch(`${base}/actuator/prometheus`))
       } catch {
+        if (hostedApi) markWaking(true)
         throw new ApiError(0, 'NETWORK', 'The PayLedger API did not answer')
       }
+      if (hostedApi) markWaking(STARTING_STATUSES.includes(response.status))
+      // A 502 page from a waking host would otherwise read as all-zero counters.
+      if (!response.ok) throw new ApiError(response.status, `HTTP_${response.status}`, response.statusText)
+      const text = await response.text()
       const count = (result: string) => {
         const line = text.split('\n').find((l) => l.startsWith(`payledger_settlement_total{result="${result}"`))
         return line ? Number(line.trim().split(/\s+/).pop()) : 0

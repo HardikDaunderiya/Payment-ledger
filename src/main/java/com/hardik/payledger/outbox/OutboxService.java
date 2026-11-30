@@ -2,6 +2,7 @@ package com.hardik.payledger.outbox;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hardik.payledger.common.AfterCommit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,10 +15,12 @@ public class OutboxService {
 
     private final OutboxEventRepository repository;
     private final ObjectMapper objectMapper;
+    private final OutboxRelay relay;
 
-    public OutboxService(OutboxEventRepository repository, ObjectMapper objectMapper) {
+    public OutboxService(OutboxEventRepository repository, ObjectMapper objectMapper, OutboxRelay relay) {
         this.repository = repository;
         this.objectMapper = objectMapper;
+        this.relay = relay;
     }
 
     /** Must join the transaction that makes the change the event describes; never opens its own. */
@@ -26,6 +29,8 @@ public class OutboxService {
         try {
             repository.save(OutboxEvent.create(topic, aggregateId, eventId, eventType,
                     objectMapper.writeValueAsString(payload)));
+            // After commit, so the relay never wakes for an event that rolled back (or isn't visible yet).
+            AfterCommit.run(relay::wake);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Could not serialize event " + eventId, e);
         }
