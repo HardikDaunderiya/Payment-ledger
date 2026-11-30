@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { anySlow, trackSlow } from './slow'
+import { anySlow, markWaking, trackSlow } from './slow'
 
 describe('trackSlow', () => {
   beforeEach(() => {
@@ -20,6 +20,13 @@ describe('trackSlow', () => {
 
     finish('ok')
     await expect(request).resolves.toBe('ok')
+    expect(anySlow()).toBe(false)
+  })
+
+  it('reports a waking API until a request succeeds', () => {
+    markWaking(true)
+    expect(anySlow()).toBe(true)
+    markWaking(false)
     expect(anySlow()).toBe(false)
   })
 
