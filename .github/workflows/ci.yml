@@ -93,6 +93,7 @@ jobs:
           file: Dockerfile.native
           load: true
           tags: payledger-api:ci
+          build-args: APP_COMMIT=${{ github.sha }}
           cache-from: type=gha,scope=native
           cache-to: type=gha,scope=native,mode=max
 
@@ -114,6 +115,9 @@ jobs:
           scripts/demo.sh http://localhost:8081
           curl -fsS http://localhost:8081/v3/api-docs > /dev/null
           curl -fsS http://localhost:8081/swagger-ui/index.html > /dev/null
+          # The deploy check below relies on this.
+          curl -fsS http://localhost:8081/actuator/info \
+            | jq -e --arg commit "$GITHUB_SHA" '.app.commit == $commit' > /dev/null
 
       - name: API log
         if: failure()
@@ -151,3 +155,27 @@ jobs:
           encoded=$(jq -rn --arg v "$IMAGE" '$v|@uri')
           curl -fsS -X POST "${RENDER_DEPLOY_HOOK_URL}&imgURL=${encoded}" > /dev/null
           echo "Render is deploying $IMAGE"
+          echo "DEPLOYING=true" >> "$GITHUB_ENV"
+
+      # Render doesn't boot the new instance of a sleeping free service until a request
+      # arrives, so a deploy could sit "In progress" until someone visits. Asking for the live
+      # commit wakes the service, keeps it awake through the switch, and fails the build if
+      # the new image never goes live. The URL is also in frontend/vercel.json and keep-warm.yml.
+      - name: Wait for Render to run this commit
+        if: env.DEPLOYING == 'true'
+        env:
+          API_URL: https://payledger-api-jazp.onrender.com
+        run: |
+          deadline=$((SECONDS + 900))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            live=$(curl -fsS --max-time 90 "$API_URL/actuator/info" 2>/dev/null \
+              | jq -r '.app.commit // empty' || true)
+            if [ "$live" = "$GITHUB_SHA" ]; then
+              echo "Render is running $GITHUB_SHA"
+              exit 0
+            fi
+            echo "Live commit: ${live:-no answer yet}; checking again in 15 s"
+            sleep 15
+          done
+          echo "::error::Render didn't switch to $GITHUB_SHA within 15 minutes"
+          exit 1

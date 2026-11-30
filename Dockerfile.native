@@ -23,5 +23,9 @@ WORKDIR /app
 COPY --from=build /workspace/build/native/nativeCompile/payledger /app/payledger
 USER payledger
 EXPOSE 8081
+# The commit this image was built from, shown at /actuator/info. CI passes it; declared last so
+# a new commit doesn't invalidate the cached compile.
+ARG APP_COMMIT=local
+ENV APP_COMMIT=$APP_COMMIT
 # A fixed heap ceiling leaves room for the rest of the process inside 512 MB.
 ENTRYPOINT ["/app/payledger", "-Xmx256m"]
