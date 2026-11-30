@@ -13,7 +13,7 @@ browser ──> Vercel: the console (static React build)
 
 GitHub Actions, on every green build of main:
   compile the native image ─> smoke-test it ─> push to ghcr.io ─> call Render's deploy hook
-  ─> wait until the live API reports the new commit
+  ─> wait until the live API reports the new commit (calling the hook again if Render times out)
 ```
 
 The API is a native image because Render's free plan gives it a tenth of a CPU. In a local test
@@ -98,15 +98,19 @@ visibility to **Public** so Render can pull it.
    should answer `{"status":"UP"}`. Swagger UI is at `/swagger-ui.html`.
 4. If the service URL isn't `https://payledger-api.onrender.com` (Render adds a suffix when the
    name is taken), put the real one in `frontend/vercel.json` (both destinations),
-   `.github/workflows/keep-warm.yml` and the `API_URL` of the deploy check in
-   `.github/workflows/ci.yml`.
+   `.github/workflows/keep-warm.yml` and the default API URL in `scripts/deploy-render.sh`.
 5. In the service's **Settings → Deploy Hook**, copy the URL. In GitHub, add it as the
    repository secret `RENDER_DEPLOY_HOOK_URL` (**Settings → Secrets and variables → Actions**).
-   From then on every green build of `main` deploys the image it just tested, then asks the
-   API's `/actuator/info` for its commit until Render is running the new one. Those requests
-   also wake a sleeping service: Render doesn't boot the new instance of a free service that's
-   asleep until a request arrives, so without them a deploy can wait for the next visitor. The
-   build fails if the new commit isn't live within 15 minutes.
+   From then on every green build of `main` runs `scripts/deploy-render.sh`: it calls the hook
+   with the image it just tested, then asks the API's `/actuator/info` for its commit every
+   30 seconds until Render is running the new one.
+
+   On the free plan Render can take a long time to launch the new container: 7 to 10 minutes
+   on 2026-11-30, with nothing in the logs after "Starting service…" until the app starts. Once
+   it took more than 15 minutes, and Render failed the deploy and kept the old version live. So
+   if the new commit isn't live 16 minutes after the hook, the script calls the hook again, up
+   to 3 attempts, and the build fails only if none of them goes live. To deploy by hand, use
+   **Manual Deploy → Deploy latest reference** (CI tags every published image `latest`).
 
 ### 5. Vercel (the console)
 

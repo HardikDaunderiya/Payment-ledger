@@ -142,8 +142,10 @@ jobs:
           docker push "$image:latest"
           echo "IMAGE=$image:$GITHUB_SHA" >> "$GITHUB_ENV"
 
-      # The hook URL is a secret (anyone holding it can deploy). Skipped until it's set.
-      - name: Deploy on Render
+      # Calls Render's deploy hook and waits until the live API reports this commit, calling the
+      # hook again if Render times out (scripts/deploy-render.sh explains why). The hook URL is
+      # a secret (anyone holding it can deploy); skipped until it's set.
+      - name: Deploy on Render and wait until it runs this commit
         if: env.PUBLISH == 'true'
         env:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
@@ -152,30 +154,4 @@ jobs:
             echo "RENDER_DEPLOY_HOOK_URL is not set; skipping the deploy."
             exit 0
           fi
-          encoded=$(jq -rn --arg v "$IMAGE" '$v|@uri')
-          curl -fsS -X POST "${RENDER_DEPLOY_HOOK_URL}&imgURL=${encoded}" > /dev/null
-          echo "Render is deploying $IMAGE"
-          echo "DEPLOYING=true" >> "$GITHUB_ENV"
-
-      # Render doesn't boot the new instance of a sleeping free service until a request
-      # arrives, so a deploy could sit "In progress" until someone visits. Asking for the live
-      # commit wakes the service, keeps it awake through the switch, and fails the build if
-      # the new image never goes live. The URL is also in frontend/vercel.json and keep-warm.yml.
-      - name: Wait for Render to run this commit
-        if: env.DEPLOYING == 'true'
-        env:
-          API_URL: https://payledger-api-jazp.onrender.com
-        run: |
-          deadline=$((SECONDS + 900))
-          while [ "$SECONDS" -lt "$deadline" ]; do
-            live=$(curl -fsS --max-time 90 "$API_URL/actuator/info" 2>/dev/null \
-              | jq -r '.app.commit // empty' || true)
-            if [ "$live" = "$GITHUB_SHA" ]; then
-              echo "Render is running $GITHUB_SHA"
-              exit 0
-            fi
-            echo "Live commit: ${live:-no answer yet}; checking again in 15 s"
-            sleep 15
-          done
-          echo "::error::Render didn't switch to $GITHUB_SHA within 15 minutes"
-          exit 1
+          scripts/deploy-render.sh "$IMAGE" "$GITHUB_SHA"

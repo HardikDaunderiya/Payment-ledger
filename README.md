@@ -214,6 +214,7 @@ src/main/java/com/hardik/payledger/
 src/main/resources/db/migration/   Flyway migrations
 src/test/java/.../it/              Testcontainers integration tests
 scripts/demo.sh                    end-to-end demo
+scripts/deploy-render.sh           CI's Render deploy: hook, wait for the new commit, retry
 frontend/                          React web console (live API or in-browser mock)
 Dockerfile, Dockerfile.native      JVM image (compose) and native image (hosted)
 render.yaml, frontend/vercel.json  free-tier hosting config; steps in docs/DEPLOY.md
