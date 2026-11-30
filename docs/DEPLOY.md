@@ -25,10 +25,25 @@ The live API is `https://payledger-api-jazp.onrender.com` (Swagger UI at `/swagg
 
 ## What a visitor sees
 
-Render puts the API to sleep after 15 minutes without traffic and wakes it on the next request,
-which takes about a minute. The console shows "Waking the API" when a request has waited more
-than 5 seconds. If the wait passes Vercel's 120-second limit, the page says the API is still
-starting, and the next poll succeeds once it is up.
+Render puts the API to sleep after 15 minutes without traffic and wakes it on the next request.
+Waking took 32 seconds when measured (about 18 s to start the container, 14.5 s for the app), and
+requests during that window can get 502s. The console treats a 502/503/504 or a request waiting
+more than 5 seconds as "Waking the API", keeps retrying every 5 seconds for up to 2 minutes, and
+shows the data once the API answers.
+
+## Keeping it awake
+
+`.github/workflows/keep-warm.yml` pings `/actuator/health/liveness` every 10 minutes from
+05:30 to 00:29 IST, so visitors in those hours rarely meet a sleeping API. That uses about 590 of
+the workspace's 750 free Render hours a month. Outside those hours the first visit wakes it.
+
+While the API idles, it lets Neon sleep: the outbox backs off to one query every 30 minutes
+(`OUTBOX_MAX_IDLE_POLL_MS`) and wakes the moment a payment writes an event, and idle database
+connections close after 60 seconds (`DB_MIN_IDLE`, `DB_IDLE_TIMEOUT_MS`). Without that, the
+outbox's twice-a-second poll would use up Neon's 100 free compute-hours in about 16 days.
+
+GitHub can start scheduled runs late when it's busy, and it pauses them after 60 days without
+activity in the repository; re-enable the workflow from the Actions tab if that happens.
 
 ## One-time setup
 
