@@ -34,9 +34,19 @@ shows the data once the API answers.
 
 ## Keeping it awake
 
-`.github/workflows/keep-warm.yml` pings `/actuator/health/liveness` every 10 minutes from
-05:30 to 00:29 IST, so visitors in those hours rarely meet a sleeping API. That uses about 590 of
-the workspace's 750 free Render hours a month. Outside those hours the first visit wakes it.
+A free [cron-job.org](https://cron-job.org) job ("PayLedger API keep-warm", on the personal Gmail
+account) pings `/actuator/health/liveness` every 10 minutes from 00:00 to 18:59 UTC (05:30 to
+00:29 IST; crontab `*/10 0-18 * * *`, job time zone UTC), so visitors in those hours rarely meet a
+sleeping API. That uses about 590 of the workspace's 750 free Render hours a month. Outside those
+hours the first visit wakes it. Don't widen the hours: the workspace's other services share the
+750.
+
+The first ping each morning can outlast cron-job.org's request timeout while the API boots; it
+still wakes it, so the job's failure emails are off. cron-job.org still emails if it disables the
+job after repeated failures.
+
+`.github/workflows/keep-warm.yml` runs the same schedule as a backup. GitHub's scheduler starts it
+only about once a day, which is why the external job exists.
 
 While the API idles, it lets Neon sleep: the outbox backs off to one query every 30 minutes
 (`OUTBOX_MAX_IDLE_POLL_MS`) and wakes the moment a payment writes an event, and idle database
@@ -98,7 +108,8 @@ visibility to **Public** so Render can pull it.
    should answer `{"status":"UP"}`. Swagger UI is at `/swagger-ui.html`.
 4. If the service URL isn't `https://payledger-api.onrender.com` (Render adds a suffix when the
    name is taken), put the real one in `frontend/vercel.json` (both destinations),
-   `.github/workflows/keep-warm.yml` and the default API URL in `scripts/deploy-render.sh`.
+   `.github/workflows/keep-warm.yml`, the cron-job.org job and the default API URL in
+   `scripts/deploy-render.sh`.
 5. In the service's **Settings → Deploy Hook**, copy the URL. In GitHub, add it as the
    repository secret `RENDER_DEPLOY_HOOK_URL` (**Settings → Secrets and variables → Actions**).
    From then on every green build of `main` runs `scripts/deploy-render.sh`: it calls the hook
