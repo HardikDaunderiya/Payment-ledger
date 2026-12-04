@@ -5,7 +5,8 @@ name: Keep the API warm
 # doesn't touch the database) every 10 minutes from 00:00 to 18:59 UTC, 05:30 to 00:29 IST:
 # about 590 of the Render workspace's 750 free hours a month, leaving room for its other services.
 # GitHub may start scheduled runs late when it's busy, and pauses them after 60 days without
-# activity in the repository.
+# activity in the repository. In practice it ran about once a day, so a cron-job.org job with the
+# same schedule is the main pinger (docs/DEPLOY.md, "Keeping it awake"); this one is a backup.
 on:
   schedule:
     - cron: '*/10 0-18 * * *'
