@@ -32,29 +32,28 @@ requests during that window can get 502s. The console treats a 502/503/504 or a 
 more than 5 seconds as "Waking the API", keeps retrying every 5 seconds for up to 2 minutes, and
 shows the data once the API answers.
 
-## Keeping it awake
+## No keep-warm ping
 
-A free [cron-job.org](https://cron-job.org) job ("PayLedger API keep-warm", on the personal Gmail
-account) pings `/actuator/health/liveness` every 10 minutes from 00:00 to 18:59 UTC (05:30 to
-00:29 IST; crontab `*/10 0-18 * * *`, job time zone UTC), so visitors in those hours rarely meet a
-sleeping API. That uses about 590 of the workspace's 750 free Render hours a month. Outside those
-hours the first visit wakes it. Don't widen the hours: the workspace's other services share the
-750.
+Nothing keeps the API awake. The first visit after 15 idle minutes waits for it to boot, and the
+console's "Waking the API" notice and retries cover that wait.
 
-The first ping each morning can outlast cron-job.org's request timeout while the API boots; it
-still wakes it, so the job's failure emails are off. cron-job.org still emails if it disables the
-job after repeated failures.
+Two pingers were tried and dropped:
 
-`.github/workflows/keep-warm.yml` runs the same schedule as a backup. GitHub's scheduler starts it
-only about once a day, which is why the external job exists.
+- A GitHub Actions workflow on a 10-minute schedule. GitHub's scheduler started it only about once
+  a day, so it kept nothing warm.
+- A cron-job.org job, every 10 minutes from 2026-12-04. On 2026-12-14 from 02:30 UTC, Render's edge
+  started answering its requests itself in under 1.3 s (403, then 429 and error pages bigger than
+  cron-job.org accepts) without waking the API. Requests from other places still reached the API,
+  so Render was rejecting cron-job.org's traffic. cron-job.org disabled the job after 26 failures.
 
-While the API idles, it lets Neon sleep: the outbox backs off to one query every 30 minutes
-(`OUTBOX_MAX_IDLE_POLL_MS`) and wakes the moment a payment writes an event, and idle database
-connections close after 60 seconds (`DB_MIN_IDLE`, `DB_IDLE_TIMEOUT_MS`). Without that, the
+Pinging a free service to keep it awake is also a grey area under Render's acceptable-use policy.
+For an API that never sleeps, use a paid Render instance.
+
+While the API is up but idle (Render keeps it running for 15 minutes after the last request), it
+lets Neon sleep: the outbox backs off to one query every 30 minutes (`OUTBOX_MAX_IDLE_POLL_MS`) and
+wakes the moment a payment writes an event, and idle database connections close after 60 seconds
+(`DB_MIN_IDLE`, `DB_IDLE_TIMEOUT_MS`). Keep these if the API is ever kept awake: without them, the
 outbox's twice-a-second poll would use up Neon's 100 free compute-hours in about 16 days.
-
-GitHub can start scheduled runs late when it's busy, and it pauses them after 60 days without
-activity in the repository; re-enable the workflow from the Actions tab if that happens.
 
 ## One-time setup
 
@@ -107,9 +106,8 @@ visibility to **Public** so Render can pull it.
 3. When the deploy finishes, open `https://<service>.onrender.com/actuator/health/liveness`; it
    should answer `{"status":"UP"}`. Swagger UI is at `/swagger-ui.html`.
 4. If the service URL isn't `https://payledger-api.onrender.com` (Render adds a suffix when the
-   name is taken), put the real one in `frontend/vercel.json` (both destinations),
-   `.github/workflows/keep-warm.yml`, the cron-job.org job and the default API URL in
-   `scripts/deploy-render.sh`.
+   name is taken), put the real one in `frontend/vercel.json` (both destinations) and the
+   default API URL in `scripts/deploy-render.sh`.
 5. In the service's **Settings → Deploy Hook**, copy the URL. In GitHub, add it as the
    repository secret `RENDER_DEPLOY_HOOK_URL` (**Settings → Secrets and variables → Actions**).
    From then on every green build of `main` runs `scripts/deploy-render.sh`: it calls the hook
