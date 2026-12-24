@@ -196,14 +196,19 @@ public abstract class IntegrationTest {
 
     /** Everything currently on the dead-letter topic. */
     protected List<ConsumerRecord<String, String>> deadLetters() {
+        return records(DEAD_LETTER_TOPIC);
+    }
+
+    /** Everything currently on {@code topic}. */
+    protected List<ConsumerRecord<String, String>> records(String topic) {
         Properties props = new Properties();
         props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers());
         props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
         props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
         List<ConsumerRecord<String, String>> records = new ArrayList<>();
         try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(props)) {
-            List<TopicPartition> partitions = consumer.partitionsFor(DEAD_LETTER_TOPIC).stream()
-                    .map(p -> new TopicPartition(DEAD_LETTER_TOPIC, p.partition())).toList();
+            List<TopicPartition> partitions = consumer.partitionsFor(topic).stream()
+                    .map(p -> new TopicPartition(topic, p.partition())).toList();
             consumer.assign(partitions);
             consumer.seekToBeginning(partitions);
             int emptyPolls = 0;

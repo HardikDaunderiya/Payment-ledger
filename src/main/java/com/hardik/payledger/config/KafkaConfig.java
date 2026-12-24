@@ -25,8 +25,9 @@ import org.springframework.util.backoff.FixedBackOff;
  * {@code <topic>.DLT} with the original payload and the exception in its headers.
  * Malformed messages and unknown payments skip the redeliveries: they can never succeed.
  *
- * <p>The app creates both topics on startup unless {@code payledger.kafka.create-topics} is
- * false, as on hosted Kafka where they are created in the provider's console. That switch is
+ * <p>The app creates its topics on startup (these two and the heartbeat's) unless
+ * {@code payledger.kafka.create-topics} is false, as on hosted Kafka where they are created in
+ * the provider's console. That switch is
  * read at runtime: a condition on the beans would be fixed when the native image is compiled.
  */
 @Configuration
@@ -49,6 +50,12 @@ public class KafkaConfig {
     NewTopic transactionsDeadLetterTopic(@Value("${payledger.kafka.transactions-topic}") String topic,
                                          @Value("${payledger.kafka.partitions}") int partitions) {
         return TopicBuilder.name(topic + ".DLT").partitions(partitions).replicas(1).build();
+    }
+
+    /** For KafkaHeartbeat; nothing consumes it, so one partition. */
+    @Bean
+    NewTopic heartbeatTopic(@Value("${payledger.kafka.heartbeat-topic}") String topic) {
+        return TopicBuilder.name(topic).partitions(1).replicas(1).build();
     }
 
     @Bean

@@ -29,7 +29,7 @@ public class SettlementListener {
         this.objectMapper = objectMapper;
     }
 
-    @KafkaListener(topics = "${payledger.kafka.transactions-topic}", groupId = "settlement")
+    @KafkaListener(id = "settlement", topics = "${payledger.kafka.transactions-topic}", groupId = "settlement")
     public void onMessage(String message) {
         TransactionEvent event = parse(message);
         if (event.type() != TransactionType.CAPTURE) {

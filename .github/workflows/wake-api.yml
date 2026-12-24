@@ -1,0 +1,26 @@
+name: Wake the API
+
+# Aiven powers off its free Kafka when nothing is produced or consumed for a while (it did on
+# 2026-12-20, and the API couldn't start until it was powered on again). The API sends a
+# heartbeat to Kafka every time it starts (KafkaHeartbeat), so this wakes it every 3 hours.
+# This doesn't keep the API warm: it sleeps again 15 minutes later, about 2 of Render's 750 free
+# hours a day. GitHub may start scheduled runs late or skip them when it's busy, hence the
+# short interval. See docs/DEPLOY.md, "Waking the API for Kafka".
+on:
+  schedule:
+    - cron: '41 */3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  wake:
+    name: Wake the API
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Call the liveness check
+        # The first requests can get 502s while the API boots; retry until it answers.
+        run: >
+          curl --fail --silent --show-error --retry 5 --retry-delay 15 --retry-all-errors
+          --max-time 90 https://payledger-api-jazp.onrender.com/actuator/health/liveness

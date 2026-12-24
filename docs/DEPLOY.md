@@ -9,11 +9,13 @@ browser ──> Vercel: the console (static React build)
               ▼
             Render: the API, a GraalVM native binary (free plan: 0.1 CPU, 512 MB)
               ├──> Neon: Postgres
-              └──> Aiven: Kafka (payledger.transactions and its .DLT)
+              └──> Aiven: Kafka (payledger.transactions, its .DLT, payledger.heartbeat)
 
 GitHub Actions, on every green build of main:
   compile the native image ─> smoke-test it ─> push to ghcr.io ─> call Render's deploy hook
   ─> wait until the live API reports the new commit (calling the hook again if Render times out)
+
+GitHub Actions, every 3 hours: wake the API, which sends Kafka a heartbeat as it starts
 ```
 
 The API is a native image because Render's free plan gives it a tenth of a CPU. In a local test
@@ -55,6 +57,27 @@ wakes the moment a payment writes an event, and idle database connections close 
 (`DB_MIN_IDLE`, `DB_IDLE_TIMEOUT_MS`). Keep these if the API is ever kept awake: without them, the
 outbox's twice-a-second poll would use up Neon's 100 free compute-hours in about 16 days.
 
+## Waking the API for Kafka
+
+Aiven powers off a free Kafka service when nothing is produced or consumed for a while (it doesn't
+say how long). It did so on 2026-12-20, six days after the keep-warm pings stopped. To keep it on:
+
+- The API writes a small message to `payledger.heartbeat` when it starts and every hour while it
+  runs (`KafkaHeartbeat`). Nothing reads that topic.
+- The **Wake the API** workflow (`.github/workflows/wake-api.yml`) calls the liveness check every
+  3 hours, so the API starts and sends one. It sleeps again 15 minutes later: about 2 of Render's
+  free hours a day. This wakes the API; it doesn't keep it warm. GitHub runs scheduled workflows
+  late or skips them when it's busy, which is why the interval is short.
+
+If Kafka is off anyway, the API still starts. The settlement listener starts after the app is up
+and retries every 30 seconds until Kafka answers (`KafkaListenerStarter`). Meanwhile payments
+authorize and capture, and their settlement events wait in the outbox. To bring Kafka back, open
+Aiven's console, **Services**, the service's **⋯** menu, **Power on service**. Before this, an
+unreachable Kafka stopped the app from starting at all, and the whole API was down.
+
+Aiven ends its free Kafka on **2027-01-16**: it powers off the remaining free services and deletes
+their data. Where Kafka goes after that is open (DECISIONS.md, O18).
+
 ## One-time setup
 
 You need accounts on Neon, Aiven, Render and Vercel. Signing up to Render and Vercel with
@@ -72,14 +95,13 @@ GitHub saves connecting the repository later.
 
 1. Create a Kafka service on the **Free** plan, in the region closest to Singapore that it offers.
 2. In **Topics**, create `payledger.transactions` and `payledger.transactions.DLT`, each with
-   **2 partitions** (the free plan's limit). The app doesn't create topics on hosted Kafka.
+   **2 partitions** (the free plan's limit), and `payledger.heartbeat` with 1. The app doesn't
+   create topics on hosted Kafka.
 3. On the service's **Overview**, copy the **Service URI** (`host:port`) and download the
    **Access key** (`service.key`), **Access certificate** (`service.cert`) and
    **CA certificate** (`ca.pem`).
 
-Aiven powers off a free service after a long idle spell; power it on again in the console.
-While Kafka is off, payments still authorize and capture, and their settlement events wait in
-the outbox until Kafka is back.
+Aiven powers off a free service when it's idle; see [Waking the API for Kafka](#waking-the-api-for-kafka).
 
 ### 3. The first image
 
@@ -134,7 +156,7 @@ visibility to **Public** so Render can pull it.
 |---|---|
 | Render | Sleeps after 15 idle minutes; 750 instance hours a month (enough for one service) |
 | Neon | Storage capped per project; compute scales to zero after 5 idle minutes |
-| Aiven | 5 topics of 2 partitions, 250 KiB/s each way; powered off when idle for long |
+| Aiven | 5 topics of 2 partitions, 250 KiB/s each way; powered off when idle; free Kafka ends 2027-01-16 |
 | Vercel | Hobby plan, for personal non-commercial projects |
 
 Anyone with the console's URL can create accounts and payments and change the stub issuer's
