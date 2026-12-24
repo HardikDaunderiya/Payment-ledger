@@ -49,6 +49,10 @@ spring:
     consumer:
       group-id: settlement
       auto-offset-reset: earliest
+    listener:
+      # KafkaListenerStarter starts the listeners once the app is up, so an unreachable Kafka
+      # doesn't stop the API from starting.
+      auto-startup: false
 
 management:
   endpoints:
@@ -114,6 +118,12 @@ payledger:
     # Kafka-level redelivery of a failed settlement before it goes to <topic>.DLT.
     settlement-retry-backoff-ms: 500
     settlement-retries: 2
+    # How often KafkaListenerStarter retries while the listeners can't start.
+    listener-start-retry-ms: 30000
+    # KafkaHeartbeat writes here at startup and every interval, so a free Kafka that powers off
+    # when idle (Aiven's) sees traffic whenever the API runs. Created in the console on Aiven.
+    heartbeat-topic: payledger.heartbeat
+    heartbeat-interval-ms: 3600000
   outbox:
     poll-interval-ms: 500
     # Ceiling for the idle back-off (see OutboxRelay). Equal to the interval = no back-off.
